@@ -51,12 +51,8 @@ export default function LoginScreen() {
                 const profile = await service_profile_getById(data.user.id);
                 setProfile(profile);
                 setAuthenticated(true);
-                // Redirigir según rol
-                if (profile.rol_activo === "vendedor") {
-                    router.replace("/(vendedor)");
-                } else {
-                    router.replace("/(comprador)");
-                }
+                // Redirigir según rol — rutas temporales hasta crear módulos de tabs
+                router.replace("/(tabs)" as any);
             }
         } catch (error: unknown) {
             if (isEmailVerificationError(error)) {

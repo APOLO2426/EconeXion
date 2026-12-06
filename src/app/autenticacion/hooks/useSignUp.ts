@@ -10,7 +10,7 @@ export function useSignUp() {
     }: {
       email: string
       password: string
-      metadata: { nombre: string; apellido: string; celular: string }
+      metadata: { nombre: string; apellido: string; celular: string; departamento: string }
     }) => service_auth_signUp(email, password, metadata),
   })
 }

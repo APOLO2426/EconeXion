@@ -16,6 +16,7 @@ import {
 import { AuthButton } from "./_components/AuthButton";
 import { AuthInput } from "./_components/AuthInput";
 import { AvatarPicker } from "./_components/AvatarPicker";
+import { DepartamentoSelector } from "./_components/DepartamentoSelector";
 import { useSignUp } from "./hooks/useSignUp";
 import { service_profile_checkUsername } from "./services/service_profile_checkUsername";
 import { registerSchema, type RegisterForm } from "./types";
@@ -89,6 +90,7 @@ export default function RegisterScreen() {
                     nombre: values.nombre,
                     apellido: values.apellido,
                     celular: values.celular,
+                    departamento: values.departamento,
                 },
             });
             // El username y foto se actualizan después del trigger de creación de perfil
@@ -226,6 +228,18 @@ export default function RegisterScreen() {
                                     value={value}
                                     onChangeText={onChange}
                                     error={errors.celular?.message}
+                                />
+                            )}
+                        />
+
+                        <Controller
+                            control={control}
+                            name="departamento"
+                            render={({ field: { onChange, value } }) => (
+                                <DepartamentoSelector
+                                    value={value ?? null}
+                                    onChange={onChange}
+                                    error={errors.departamento?.message}
                                 />
                             )}
                         />

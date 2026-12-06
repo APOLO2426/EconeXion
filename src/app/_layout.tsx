@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from "expo-router";
+import {
+    DarkTheme,
+    DefaultTheme,
+    Stack,
+    ThemeProvider,
+    router,
+    useSegments,
+} from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
@@ -65,11 +72,7 @@ function RootNavigator() {
         }
 
         if (isAuthenticated && inAuthGroup) {
-            if (profile?.rol_activo === "vendedor") {
-                router.replace("/(tabs)");
-            } else {
-                router.replace("/(tabs)");
-            }
+            router.replace("/(tabs)" as any);
         }
     }, [isAuthenticated, segments]);
 

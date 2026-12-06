@@ -3,6 +3,29 @@ import { z } from 'zod'
 // Refleja la tabla profiles
 export type RolUsuario = 'vendedor' | 'comprador'
 
+export type DepartamentoBolivia =
+  | 'Beni'
+  | 'Chuquisaca'
+  | 'Cochabamba'
+  | 'La Paz'
+  | 'Oruro'
+  | 'Pando'
+  | 'Potosí'
+  | 'Santa Cruz'
+  | 'Tarija'
+
+export const DEPARTAMENTOS: DepartamentoBolivia[] = [
+  'Beni',
+  'Chuquisaca',
+  'Cochabamba',
+  'La Paz',
+  'Oruro',
+  'Pando',
+  'Potosí',
+  'Santa Cruz',
+  'Tarija',
+]
+
 export interface Profile {
   id: string
   username: string
@@ -12,6 +35,7 @@ export interface Profile {
   celular: string
   email: string
   foto_perfil: string | null
+  departamento: DepartamentoBolivia | null
   rol_activo: RolUsuario
   saldo_disponible: number
   saldo_retenido: number
@@ -38,6 +62,10 @@ export const registerSchema = z.object({
   celular: z.string().min(7, 'Ingresa un número de celular válido'),
   email: z.string().email('Ingresa un correo válido'),
   password: z.string().min(8, 'Mínimo 8 caracteres'),
+  departamento: z.enum(
+    ['Beni', 'Chuquisaca', 'Cochabamba', 'La Paz', 'Oruro', 'Pando', 'Potosí', 'Santa Cruz', 'Tarija'],
+    { error: 'Selecciona tu departamento' }
+  ),
   foto_perfil: z.string().nullable().optional(),
 })
 

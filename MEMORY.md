@@ -142,9 +142,45 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 **Imports:** todos los servicios usan `../../../../utils/supabase` (4 niveles desde services/)
 
+**Hooks** (`src/app/subastas/hooks/`):
+
+- `useCategorias` → query con staleTime 10 min
+- `useSubastasActivas(categoria_id?)` → query con refetchInterval 15s
+- `useSubastaDetalle(id, compradorId?)` → orquesta subasta (5s) + mejor puja (3s) + preinscripción + mutations: pujar, cerrar, preinscribir, cancelarPreinscripcion
+- `useCrearSubasta` → mutation: sube 2 imágenes en paralelo luego crea publicación
+- `useHistorialVendedor(vendedor_id, estado?, desde?, hasta?)` → query filtrable
+- `useHistorialComprador(comprador_id)` → query
+- `useSubastas(categoriaFiltro?)` → orquestador: activa `service_subastas_activar` al montar, agrupa categorias + activas + historiales del perfil autenticado
+
+**Componentes** (`src/app/subastas/_components/`):
+
+- `SubastaCard` → tarjeta con imagen, badge de estado, monto actual/mejor puja, countdown en tiempo real si en_curso
+- `TimerBanner` → banner grande countdown para pantalla detalle; se pone rojo al ≤60s, llama `onExpire` al llegar a 0
+- `BotonPuja` → muestra puja actual vs próxima (+INCREMENTO_PUJA), botón verde con loading state
+- `FranjaSelector` → selector visual 2 opciones (Mañana 09:00 / Noche 19:00) con iconos lucide
+- `PreinscripcionBanner` → banner para subastas programadas con toggle inscribir/cancelar y loading state
+
+## MÓDULO SUBASTAS — PANTALLAS COMPLETADAS
+
+**Rutas (Expo Router Stack sin header):**
+
+- `src/app/subastas/_layout.tsx` → Stack: index / detalle / crear / historial
+- `src/app/subastas/index.tsx` → Lista de subastas activas con filtro de categoría; botón "Crear" solo visible para rol vendedor
+- `src/app/subastas/detalle.tsx` → Detalle completo: imagen, TimerBanner (en_curso), PreinscripcionBanner (disponible), BotonPuja fijo al fondo, resultado si completada
+- `src/app/subastas/crear.tsx` → Formulario con react-hook-form + zodResolver; ImageSlot para 2 fotos obligatorias; FranjaSelector; chips de categoría y unidad de medida
+- `src/app/subastas/historial.tsx` → Tabs vendedor/comprador; filtro de estado solo en tab vendedor; EstadoBadge con lógica gano/no-gano
+
+**Notas de implementación:**
+
+- `router.push` usa `as never` en pathname para rutas nuevas hasta que `npx expo start` regenere `router.d.ts`
+- `onRefresh` de RefreshControl envuelto en `() => { refetch() }` para satisfacer tipo `() => void`
+- `punto_vendedor_id` hardcoded a `'placeholder'` en crear.tsx — pendiente módulo de puntos
+
 ## Pendiente
 
 - Generar tipos TypeScript desde DB (`bunx supabase gen types typescript`)
 - Crear bucket `publicaciones-imagenes` en Supabase Storage con RLS
 - Crear bucket `avatars` en Supabase Storage con RLS
-- Crear rutas `/(vendedor)` y `/(comprador)` (referenciadas en login.tsx redirect)
+- Crear rutas `/(tabs)` para navegación principal (login redirige con `as any` temporalmente)
+- Reemplazar `punto_vendedor_id = 'placeholder'` en crear.tsx con selector real del módulo de puntos
+- 1 error TS preexistente del template base (`app-tabs.web.tsx`) — no tocar
