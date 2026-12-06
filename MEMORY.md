@@ -29,7 +29,7 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 13 tablas + `subasta_preinscripciones` (14 total): `profiles`, `puntos_vendedor`, `horarios_comprador`, `planes_suscripcion`, `categorias`, `plan_categorias_permitidas`, `suscripciones_comprador`, `publicaciones`, `pujas`, `rutas`, `reservas`, `ruta_paradas`, `calificaciones`, `subasta_preinscripciones`
 
-**Enums:** `rol_usuario`, `estado_suscripcion`, `tipo_venta_pub`, `estado_publicacion` (disponible, reservado_parcial, agotado, finalizado, expirado, **en_curso**, **completado**), `origen_reserva_tipo`, `estado_reserva`, `estado_ruta`, `rol_calificacion`, `unidad_medida_tipo`
+**Enums:** `rol_usuario`, `estado_suscripcion`, `tipo_venta_pub`, `estado_publicacion` (**disponible**, **reservado_parcial**, **agotado**, **finalizado**, **completado** — `en_curso` y `expirado` NO existen en BD, son calculados), `origen_reserva_tipo`, `estado_reserva`, `estado_ruta`, `rol_calificacion`, `unidad_medida_tipo`
 
 **Triggers clave:** auto-create profile on signup · validar tipo_venta vs categoría · validar puja solo en subastas · agotado cuando cantidad=0 · gestión atómica de stock · validar calificación solo en completadas · recalcular promedio calificaciones
 
@@ -58,6 +58,12 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 - Color primario: `#208AEF` | Splash bg: `#208AEF` | Android icon bg: `#E6F4FE`
 
+## ARQUITECTURA: src/modules/
+
+Toda la lógica (hooks, services, store, types, utils, \_components) vive en `src/modules/<modulo>/`.
+Las pantallas (rutas Expo Router) permanecen en `src/app/<modulo>/` e importan usando el alias `@/modules/<modulo>/...`.
+Imports relativos dentro de un mismo módulo no cambian. Imports cruzados entre módulos usan `@/modules/<otro>/...`.
+
 ## MÓDULO AUTENTICACIÓN — COMPLETADO
 
 **Rutas (Expo Router Stack sin header):**
@@ -67,35 +73,35 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 - `src/app/autenticacion/register.tsx`
 - `src/app/autenticacion/verify-email.tsx`
 
-**Servicios** (`src/app/autenticacion/services/`):
+**Servicios** (`src/modules/autenticacion/services/`):
 
 - `service_auth_signIn`, `service_auth_signUp`, `service_auth_signOut`, `service_auth_resendVerification`
 - `service_profile_getById`, `service_profile_update`, `service_profile_checkUsername`, `service_profile_uploadAvatar`
 - Todos usan import relativo `../../../../utils/supabase` (4 niveles: services→autenticacion→app→src→raíz)
 
-**Hooks** (`src/app/autenticacion/hooks/`):
+**Hooks** (`src/modules/autenticacion/hooks/`):
 
 - `useSignIn`, `useSignUp`, `useSignOut`, `useResendVerification` → TanStack Query mutations
 - `useProfile` → query + mutations (update, uploadAvatar, checkUsername)
 - `useAuth` → orquestador con `supabase.auth.onAuthStateChange` listener
 
-**Store** (`src/app/autenticacion/store/auth.store.ts`):
+**Store** (`src/modules/autenticacion/store/auth.store.ts`):
 
 - Zustand + persist con `expo-secure-store` (web fallback a localStorage)
 - Persiste solo `profile`; `isAuthenticated` se recalcula en runtime
 
-**Componentes** (`src/app/autenticacion/_components/`):
+**Componentes** (`src/modules/autenticacion/_components/`):
 
 - `AuthInput` — input con label, error, toggle password
 - `AuthButton` — variantes `primary` (#55d23c) y `ghost` (#0078aa)
 - `AvatarPicker` — círculo con iniciales o imagen + badge cámara
 - `RolBadge` — badge switch comprador/vendedor
 
-**Utils** (`src/app/autenticacion/utils/auth.utils.ts`):
+**Utils** (`src/modules/autenticacion/utils/auth.utils.ts`):
 
 - `isEmailVerificationError`, `isInvalidCredentialsError`, `getInitials`
 
-**Types** (`src/app/autenticacion/types/index.ts`):
+**Types** (`src/modules/autenticacion/types/index.ts`):
 
 - Interface `Profile` (refleja tabla DB) + schemas Zod: `loginSchema`, `registerSchema`, `ciSchema`
 
@@ -113,22 +119,28 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 ## MÓDULO SUBASTAS — CAPA DE DATOS COMPLETADA
 
-**Tipos** (`src/app/subastas/types/index.ts`):
+**Tipos** (`src/modules/subastas/types/index.ts`):
 
 - `EstadoPublicacion`, `UnidadMedida`, `FranjaHoraria`, `Categoria`, `Publicacion`, `Puja`, `SubastaPreinscripcion`
 - Schema Zod `crearSubastaSchema` + tipo inferido `CrearSubastaForm`
 
-**Utils** (`src/app/subastas/utils/subastas.utils.ts`):
+**Utils** (`src/modules/subastas/utils/`):
 
-- `INCREMENTO_PUJA = 0.5 Bs`
-- `calcularProximoInicio(franja)` → próximo inicio UTC según franja BOT
-- `calcularFechaCierre(fechaInicio)` → inicio + 10 min
-- `segundosRestantes`, `formatearTiempo` (MM:SS), `formatearFechaSubasta`, `fechaMaxVencimiento`, `esFechaVencimientoValida`, `textoFranja`, `subastaActiva`
+- **`index.ts`** — Cálculo de estado de subastas:
+    - `calcularEstadoSubasta(subasta)` → determina estado real: disponible | en_curso | finalizado | expirado | completado | agotado | cancelado (basado en `estado` BD + `fecha_cierre_subasta` vs NOW())
+    - `puedeRecibirPujas(subasta)` → bool (en_curso Y cantidad > 0)
+    - `obtenerMensajeEstado(subasta)` → { texto, color } para UI
+    - `calcularTiempoRestante(fecha_cierre)` → "Xd Yh" | "Xh Ym" | "Xm" | "Finalizada"
+- **`subastas.utils.ts`** — Lógica de subastas:
+    - `INCREMENTO_PUJA = 0.5 Bs`
+    - `calcularProximoInicio(franja)` → próximo inicio UTC según franja BOT
+    - `calcularFechaCierre(fechaInicio)` → inicio + 10 min
+    - `segundosRestantes`, `formatearTiempo` (MM:SS), `formatearFechaSubasta`, `fechaMaxVencimiento`, `esFechaVencimientoValida`, `textoFranja`, `subastaActiva`
 
-**Servicios** (`src/app/subastas/services/`):
+**Servicios** (`src/modules/subastas/services/`):
 
 - `service_subastas_getCategorias` → categorías tipo_venta=subasta
-- `service_subastas_getActivas(categoria_id?)` → subastas disponible|en_curso con joins
+- `service_subastas_getActivas(categoria_id?)` → subastas disponibles en BD, **filtradas en cliente** por `calcularEstadoSubasta()` para mostrar solo en_curso | disponible (refetch 15s)
 - `service_subastas_getById(id)` → publicación completa con vendedor
 - `service_subastas_getMejorPuja(publicacion_id)` → monto top puja o null
 - `service_subastas_pujar(publicacion_id, comprador_id, precio_base)` → auto-incremento +0.5 Bs
@@ -140,9 +152,11 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 - `service_subastas_preinscribir` / `cancelarPreinscripcion` / `checkPreinscripcion` → tabla subasta_preinscripciones
 - `service_subastas_activar()` → disponible→en_curso para subastas cuyo inicio llegó
 
+**Decisión de diseño:** `en_curso` y `expirado` NO se persisten en BD. Se calculan en runtime comparando `fecha_cierre_subasta` con `NOW()` usando `calcularEstadoSubasta()`. Fuente única de verdad: la fecha.
+
 **Imports:** todos los servicios usan `../../../../utils/supabase` (4 niveles desde services/)
 
-**Hooks** (`src/app/subastas/hooks/`):
+**Hooks** (`src/modules/subastas/hooks/`):
 
 - `useCategorias` → query con staleTime 10 min
 - `useSubastasActivas(categoria_id?)` → query con refetchInterval 15s
@@ -152,9 +166,9 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 - `useHistorialComprador(comprador_id)` → query
 - `useSubastas(categoriaFiltro?)` → orquestador: activa `service_subastas_activar` al montar, agrupa categorias + activas + historiales del perfil autenticado
 
-**Componentes** (`src/app/subastas/_components/`):
+**Componentes** (`src/modules/subastas/_components/`):
 
-- `SubastaCard` → tarjeta con imagen, badge de estado, monto actual/mejor puja, countdown en tiempo real si en_curso
+- `SubastaCard` → tarjeta con imagen, **badge de estado calculado** (usa `calcularEstadoSubasta`), monto actual/mejor puja, countdown en tiempo real si en_curso
 - `TimerBanner` → banner grande countdown para pantalla detalle; se pone rojo al ≤60s, llama `onExpire` al llegar a 0
 - `BotonPuja` → muestra puja actual vs próxima (+INCREMENTO_PUJA), botón verde con loading state
 - `FranjaSelector` → selector visual 2 opciones (Mañana 09:00 / Noche 19:00) con iconos lucide
@@ -166,9 +180,9 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 - `src/app/subastas/_layout.tsx` → Stack: index / detalle / crear / historial
 - `src/app/subastas/index.tsx` → Lista de subastas activas con filtro de categoría; botón "Crear" solo visible para rol vendedor
-- `src/app/subastas/detalle.tsx` → Detalle completo: imagen, TimerBanner (en_curso), PreinscripcionBanner (disponible), BotonPuja fijo al fondo, resultado si completada
+- `src/app/subastas/detalle.tsx` → Detalle completo: imagen, **TimerBanner** si `estadoCalculado === 'en_curso'`, **PreinscripcionBanner** si `estadoCalculado === 'disponible'`, **BotonPuja** fijo al fondo si en_curso, resultado si completada (usa `calcularEstadoSubasta`, `obtenerMensajeEstado`)
 - `src/app/subastas/crear.tsx` → Formulario con react-hook-form + zodResolver; ImageSlot para 2 fotos obligatorias; FranjaSelector; chips de categoría y unidad de medida
-- `src/app/subastas/historial.tsx` → Tabs vendedor/comprador; filtro de estado solo en tab vendedor; EstadoBadge con lógica gano/no-gano
+- `src/app/subastas/historial.tsx` → Tabs vendedor/comprador; filtro de estado solo en tab vendedor (disponible/completado/finalizado — sin en_curso/expirado); EstadoBadge con lógica gano/no-gano
 
 **Notas de implementación:**
 
@@ -178,13 +192,13 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 ## MÓDULO RUTAS — CAPA DE DATOS COMPLETADA
 
-**Tipos** (`src/app/rutas/types/index.ts`):
+**Tipos** (`src/modules/rutas/types/index.ts`):
 
 - `Coordenada`, `PuntoVendedorMapa`, `PublicacionRuta`, `ItemCarrito`, `RutaSugerida`, `RutaCalculada`, `Ruta`, `RutaParada`, `ReservaRuta`, `HorarioComprador`
 - Schema Zod `crearPublicacionRutaSchema` + tipo inferido `CrearPublicacionRutaForm`
 - Constantes: `UMBRAL_PROXIMIDAD_METROS = 200`, `INTERVALO_GPS_MS = 5 min`
 
-**Utils** (`src/app/rutas/utils/rutas.utils.ts`):
+**Utils** (`src/modules/rutas/utils/rutas.utils.ts`):
 
 - `haversineMetros` → distancia Haversine en metros
 - `greedyOrdenar` → Nearest-Neighbor TSP desde origen
@@ -192,7 +206,7 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 - `scoreVisibilidad`, `estaCerca`, `decodificarPolyline` (Google Encoded → [lon,lat][])
 - `diaSemanaHoy`, `diasHastaLunes`, `extraerMinutosInicio`
 
-**Servicios** (`src/app/rutas/services/`):
+**Servicios** (`src/modules/rutas/services/`):
 
 - `service_rutas_calcularPolyline` → OSRM demo, sin supabase
 - `service_rutas_getPuntosVendedor(categoria_id?)` → join profiles + publicaciones, filtra activos
@@ -211,7 +225,7 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 ## MÓDULO RUTAS — HOOKS Y COMPONENTES COMPLETADOS
 
-**Hooks** (`src/app/rutas/hooks/`):
+**Hooks** (`src/modules/rutas/hooks/`):
 
 - `usePuntosVendedor(categoria_id?)` → query con staleTime 30s + refetchInterval 30s
 - `useSuscripcionPlan(comprador_id)` → orquesta suscripción activa + count rutas semanales; expone `puedeAgregarPunto`, `puedeGenerarRuta`, `maxPuntos`, `maxRutas`, `rutasUsadas`
@@ -220,7 +234,7 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 - `useRutaActiva(comprador_id)` → query refetchInterval 10s + mutations: `confirmarHorario`, `rechazarHorario`, `completarParada`, `completarRuta`
 - `useRutas` → orquestador: lee `profile` del auth.store, gestiona `categoriaFiltro`, reexporta todos los hooks anteriores
 
-**Componentes** (`src/app/rutas/_components/`):
+**Componentes** (`src/modules/rutas/_components/`):
 
 - `PuntoMarker` → marcador mapa; tamaño (28/36/44) y color según `scoreVisibilidad`; badge verde si en carrito
 - `PuntoPanel` → bottom panel al tocar marcador; muestra info vendedor, publicación (imagen/precio/cantidad) y botón Agregar/Remover/Bloqueado
@@ -229,7 +243,28 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 - `FlowHorarios` → bottom sheet Modal; prioriza horarios de hoy; botón "No puedo"
 - `ParadaCard` → tarjeta parada con badge de estado, dirección (oculta hasta `en_ruta`), franja horaria, botón "Marcar entregado" solo para siguiente parada
 
-## MÓDULO RUTAS — PANTALLAS COMPLETADAS
+## NAVEGACIÓN (tabs) — COMPLETADA
+
+**Estructura final `src/app/`:**
+
+```
+_layout.tsx              → Stack raíz: (tabs) + autenticacion; guard de auth
+index.tsx                → Redirect a /autenticacion/login
+(tabs)/
+  _layout.tsx            → Tabs: subastas | rutas | perfil (iconos SVG custom)
+  perfil.tsx             → Pantalla perfil: avatar, stats, wallet, switch rol, sign out
+  subastas/              → Stack subastas (movido desde raíz)
+    _layout.tsx, index, detalle, crear, historial
+  rutas/                 → Stack rutas (movido desde raíz)
+    _layout.tsx, index, ruta-activa, publicar, historial
+autenticacion/           → Stack auth (login, register, verify-email)
+```
+
+**Navegación entre módulos:** Expo Router trata grupos `()` como transparentes; `/subastas/detalle` resuelve a `(tabs)/subastas/detalle` sin cambiar ningún `router.push` existente.
+
+**Guard post-login:** redirige a `/(tabs)/subastas` (como `any` por tipos estrictos de expo-router).
+
+**Perfil:** muestra foto/iniciales, nombre, rol badge con toggle vendedor↔comprador (vía `useProfile.update`), calificación, departamento, wallet, sign out con confirmación.
 
 **Rutas (Expo Router Stack sin header):**
 
@@ -259,7 +294,6 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 - Generar tipos TypeScript desde DB (`bunx supabase gen types typescript`)
 - Crear bucket `publicaciones-imagenes` en Supabase Storage con RLS
 - Crear bucket `avatars` en Supabase Storage con RLS
-- Crear rutas `/(tabs)` para navegación principal (login redirige con `as any` temporalmente)
 - Reemplazar `punto_vendedor_id = 'placeholder'` en publicar.tsx con selector real del módulo de puntos
 - 1 error TS preexistente del template base (`app-tabs.web.tsx`) — no tocar
 - 1 error TS preexistente en `service_rutas_getPuntosVendedor.ts` (cast incompleto) — no tocar

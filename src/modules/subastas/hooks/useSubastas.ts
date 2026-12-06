@@ -5,7 +5,7 @@ import { useCategorias } from './useCategorias'
 import { useSubastasActivas } from './useSubastasActivas'
 import { useHistorialVendedor } from './useHistorialVendedor'
 import { useHistorialComprador } from './useHistorialComprador'
-import { useAuthStore } from '../../autenticacion/store/auth.store'
+import { useAuthStore } from '@/modules/autenticacion/store/auth.store'
 
 export function useSubastas(categoriaFiltro?: string) {
   const profile = useAuthStore((s) => s.profile)

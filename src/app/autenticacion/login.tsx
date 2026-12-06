@@ -1,3 +1,10 @@
+import { AuthButton } from "@/modules/autenticacion/_components/AuthButton";
+import { AuthInput } from "@/modules/autenticacion/_components/AuthInput";
+import { useSignIn } from "@/modules/autenticacion/hooks/useSignIn";
+import { service_profile_getById } from "@/modules/autenticacion/services/service_profile_getById";
+import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
+import { loginSchema, type LoginForm } from "@/modules/autenticacion/types";
+import { isEmailVerificationError } from "@/modules/autenticacion/utils/auth.utils";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { router } from "expo-router";
 import { Controller, useForm } from "react-hook-form";
@@ -11,13 +18,6 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import { AuthButton } from "./_components/AuthButton";
-import { AuthInput } from "./_components/AuthInput";
-import { useSignIn } from "./hooks/useSignIn";
-import { service_profile_getById } from "./services/service_profile_getById";
-import { useAuthStore } from "./store/auth.store";
-import { loginSchema, type LoginForm } from "./types";
-import { isEmailVerificationError } from "./utils/auth.utils";
 
 export default function LoginScreen() {
     const {
@@ -48,11 +48,16 @@ export default function LoginScreen() {
             }
 
             if (data.user) {
-                const profile = await service_profile_getById(data.user.id);
-                setProfile(profile);
                 setAuthenticated(true);
-                // Redirigir según rol — rutas temporales hasta crear módulos de tabs
-                router.replace("/(tabs)" as any);
+                // Intentar cargar el perfil — puede tardar si el trigger aún procesa
+                try {
+                    const profile = await service_profile_getById(data.user.id);
+                    setProfile(profile);
+                } catch {
+                    // El trigger puede no haber creado el perfil todavía; el guard
+                    // de _layout.tsx redirigirá a tabs y perfil.tsx lo cargará luego
+                }
+                // El guard de _layout.tsx detecta isAuthenticated=true y redirige
             }
         } catch (error: unknown) {
             if (isEmailVerificationError(error)) {

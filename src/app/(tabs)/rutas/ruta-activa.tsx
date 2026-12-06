@@ -1,3 +1,13 @@
+import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
+import { FlowHorarios } from "@/modules/rutas/_components/FlowHorarios";
+import { ParadaCard } from "@/modules/rutas/_components/ParadaCard";
+import { useRutaActiva } from "@/modules/rutas/hooks/useRutaActiva";
+import { service_rutas_getHorariosComprador } from "@/modules/rutas/services/service_rutas_getHorariosComprador";
+import type { HorarioComprador, ReservaRuta } from "@/modules/rutas/types";
+import {
+    decodificarPolyline,
+    estaCerca,
+} from "@/modules/rutas/utils/rutas.utils";
 import {
     Camera,
     GeoJSONSource,
@@ -21,13 +31,6 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuthStore } from "../autenticacion/store/auth.store";
-import { FlowHorarios } from "./_components/FlowHorarios";
-import { ParadaCard } from "./_components/ParadaCard";
-import { useRutaActiva } from "./hooks/useRutaActiva";
-import { service_rutas_getHorariosComprador } from "./services/service_rutas_getHorariosComprador";
-import type { HorarioComprador, ReservaRuta } from "./types";
-import { decodificarPolyline, estaCerca } from "./utils/rutas.utils";
 
 const OSM_STYLE = "https://demotiles.maplibre.org/style.json";
 const INTERVALO_GPS = 5 * 60 * 1000;

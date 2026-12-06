@@ -1,3 +1,8 @@
+import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
+import { SubastaCard } from "@/modules/subastas/_components/SubastaCard";
+import { useSubastas } from "@/modules/subastas/hooks/useSubastas";
+import { useSubastasActivas } from "@/modules/subastas/hooks/useSubastasActivas";
+import type { Publicacion } from "@/modules/subastas/types";
 import { router } from "expo-router";
 import { Gavel, Plus } from "lucide-react-native";
 import { useState } from "react";
@@ -12,11 +17,6 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuthStore } from "../autenticacion/store/auth.store";
-import { SubastaCard } from "./_components/SubastaCard";
-import { useSubastas } from "./hooks/useSubastas";
-import { useSubastasActivas } from "./hooks/useSubastasActivas";
-import type { Publicacion } from "./types";
 
 export default function SubastasScreen() {
     const [categoriaFiltro, setCategoriaFiltro] = useState<string | undefined>(
@@ -33,7 +33,7 @@ export default function SubastasScreen() {
     const esVendedor = profile?.rol_activo === "vendedor";
 
     return (
-        <SafeAreaView style={styles.safe}>
+        <SafeAreaView style={styles.safe} edges={["top"]}>
             {/* Header */}
             <View style={styles.header}>
                 <View>
@@ -58,6 +58,7 @@ export default function SubastasScreen() {
             <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
+                style={styles.filtrosWrapper}
                 contentContainerStyle={styles.filtros}
             >
                 <TouchableOpacity
@@ -119,9 +120,7 @@ export default function SubastasScreen() {
                     refreshControl={
                         <RefreshControl
                             refreshing={isRefetching}
-                            onRefresh={() => {
-                                refetch();
-                            }}
+                            onRefresh={() => refetch()}
                             tintColor="#0078aa"
                         />
                     }
@@ -149,7 +148,7 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "space-between",
         paddingHorizontal: 20,
-        paddingVertical: 16,
+        paddingVertical: 10,
         backgroundColor: "#003246",
     },
     headerTitle: { fontSize: 22, fontWeight: "800", color: "#fff" },
@@ -164,26 +163,33 @@ const styles = StyleSheet.create({
         borderRadius: 10,
     },
     crearBtnText: { fontSize: 13, fontWeight: "700", color: "#fff" },
+    filtrosWrapper: {
+        flexGrow: 0,
+        backgroundColor: "#fff",
+        borderBottomWidth: 1,
+        borderBottomColor: "#e2e8f0",
+    },
     filtros: {
-        paddingHorizontal: 20,
-        paddingVertical: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
         gap: 8,
         flexDirection: "row",
+        alignItems: "center",
     },
     chip: {
         paddingHorizontal: 14,
-        paddingVertical: 7,
+        paddingVertical: 5,
         borderRadius: 20,
-        backgroundColor: "#fff",
+        backgroundColor: "#f1f5f9",
         borderWidth: 1.5,
         borderColor: "#e2e8f0",
     },
     chipActivo: { backgroundColor: "#003246", borderColor: "#003246" },
     chipText: { fontSize: 13, fontWeight: "600", color: "#64748b" },
     chipTextoActivo: { color: "#fff" },
-    lista: { paddingHorizontal: 20, paddingBottom: 32 },
+    lista: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 },
     centered: { flex: 1, alignItems: "center", justifyContent: "center" },
-    empty: { alignItems: "center", paddingTop: 60, gap: 12 },
+    empty: { alignItems: "center", paddingTop: 32, gap: 12 },
     emptyText: { fontSize: 16, fontWeight: "700", color: "#94a3b8" },
     emptySubtext: { fontSize: 13, color: "#cbd5e1", textAlign: "center" },
 });

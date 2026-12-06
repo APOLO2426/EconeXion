@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
 import { MailCheck } from 'lucide-react-native'
-import { AuthButton } from './_components/AuthButton'
-import { useResendVerification } from './hooks/useResendVerification'
+import { AuthButton } from '@/modules/autenticacion/_components/AuthButton'
+import { useResendVerification } from '@/modules/autenticacion/hooks/useResendVerification'
 
 export default function VerifyEmailScreen() {
   const { email } = useLocalSearchParams<{ email: string }>()

@@ -1,4 +1,4 @@
-import type { FranjaHoraria } from '../types'
+import type { FranjaHoraria } from '../types';
 
 export const INCREMENTO_PUJA = 0.5 // Bs
 
@@ -70,24 +70,25 @@ export function formatearFechaSubasta(iso: string): string {
 }
 
 /**
- * Calcula fecha máxima de vencimiento: hoy + 30 días
+ * Calcula fecha mínima de vencimiento: hoy + 1 mes
  */
-export function fechaMaxVencimiento(): string {
+export function fechaMinVencimiento(): string {
   const d = new Date()
-  d.setDate(d.getDate() + 30)
+  d.setMonth(d.getMonth() + 1)
   return d.toISOString().split('T')[0]
 }
 
 /**
- * Verifica si la fecha de vencimiento está dentro del límite de 30 días
+ * Verifica que la fecha de vencimiento sea al menos 1 mes desde hoy.
+ * No hay límite máximo.
  */
 export function esFechaVencimientoValida(fecha: string): boolean {
   const hoy = new Date()
   hoy.setHours(0, 0, 0, 0)
+  const min = new Date(hoy)
+  min.setMonth(min.getMonth() + 1)
   const fVenc = new Date(fecha)
-  const max = new Date(hoy)
-  max.setDate(max.getDate() + 30)
-  return fVenc >= hoy && fVenc <= max
+  return fVenc >= min
 }
 
 /**

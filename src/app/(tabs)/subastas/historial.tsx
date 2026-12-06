@@ -1,3 +1,8 @@
+import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
+import { useHistorialComprador } from "@/modules/subastas/hooks/useHistorialComprador";
+import { useHistorialVendedor } from "@/modules/subastas/hooks/useHistorialVendedor";
+import type { EstadoPublicacion, Publicacion } from "@/modules/subastas/types";
+import { formatearFechaSubasta } from "@/modules/subastas/utils/subastas.utils";
 import { router } from "expo-router";
 import { ArrowLeft, Gavel } from "lucide-react-native";
 import { useState } from "react";
@@ -11,19 +16,13 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuthStore } from "../autenticacion/store/auth.store";
-import { useHistorialComprador } from "./hooks/useHistorialComprador";
-import { useHistorialVendedor } from "./hooks/useHistorialVendedor";
-import type { EstadoPublicacion, Publicacion } from "./types";
-import { formatearFechaSubasta } from "./utils/subastas.utils";
 
 const ESTADOS_VENDEDOR: { key: EstadoPublicacion | "todas"; label: string }[] =
     [
         { key: "todas", label: "Todas" },
         { key: "disponible", label: "Programadas" },
-        { key: "en_curso", label: "En curso" },
         { key: "completado", label: "Completadas" },
-        { key: "expirado", label: "Expiradas" },
+        { key: "finalizado", label: "Finalizadas" },
     ];
 
 export default function HistorialSubastasScreen() {

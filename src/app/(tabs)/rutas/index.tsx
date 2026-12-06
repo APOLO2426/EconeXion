@@ -1,3 +1,18 @@
+import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
+import { CarritoBadge } from "@/modules/rutas/_components/CarritoBadge";
+import { LimitePlanBanner } from "@/modules/rutas/_components/LimitePlanBanner";
+import { PuntoPanel } from "@/modules/rutas/_components/PuntoPanel";
+import { useCarrito } from "@/modules/rutas/hooks/useCarrito";
+import { useGenerarRuta } from "@/modules/rutas/hooks/useGenerarRuta";
+import { useRutas } from "@/modules/rutas/hooks/useRutas";
+import { useSuscripcionPlan } from "@/modules/rutas/hooks/useSuscripcionPlan";
+import { service_rutas_getCategorias } from "@/modules/rutas/services/service_rutas_getCategorias";
+import type {
+    Coordenada,
+    PublicacionRuta,
+    PuntoVendedorMapa,
+} from "@/modules/rutas/types";
+import { scoreVisibilidad } from "@/modules/rutas/utils/rutas.utils";
 import { Camera, Map, Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import * as Location from "expo-location";
@@ -16,17 +31,6 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuthStore } from "../autenticacion/store/auth.store";
-import { CarritoBadge } from "./_components/CarritoBadge";
-import { LimitePlanBanner } from "./_components/LimitePlanBanner";
-import { PuntoPanel } from "./_components/PuntoPanel";
-import { useCarrito } from "./hooks/useCarrito";
-import { useGenerarRuta } from "./hooks/useGenerarRuta";
-import { useRutas } from "./hooks/useRutas";
-import { useSuscripcionPlan } from "./hooks/useSuscripcionPlan";
-import { service_rutas_getCategorias } from "./services/service_rutas_getCategorias";
-import type { Coordenada, PublicacionRuta, PuntoVendedorMapa } from "./types";
-import { scoreVisibilidad } from "./utils/rutas.utils";
 
 const OSM_STYLE = "https://demotiles.maplibre.org/style.json";
 

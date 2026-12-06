@@ -4,7 +4,7 @@ import { useSuscripcionPlan } from './useSuscripcionPlan'
 import { useCarrito } from './useCarrito'
 import { useGenerarRuta } from './useGenerarRuta'
 import { useRutaActiva } from './useRutaActiva'
-import { useAuthStore } from '../../autenticacion/store/auth.store'
+import { useAuthStore } from '@/modules/autenticacion/store/auth.store'
 
 export function useRutas() {
   const profile = useAuthStore(s => s.profile)

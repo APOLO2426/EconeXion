@@ -1,3 +1,5 @@
+import { service_profile_getById } from "@/modules/autenticacion/services/service_profile_getById";
+import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
     DarkTheme,
@@ -11,8 +13,6 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 import { supabase } from "../../utils/supabase";
-import { service_profile_getById } from "./autenticacion/services/service_profile_getById";
-import { useAuthStore } from "./autenticacion/store/auth.store";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -24,16 +24,10 @@ const queryClient = new QueryClient({
 
 function RootNavigator() {
     const colorScheme = useColorScheme();
-    const {
-        isAuthenticated,
-        profile,
-        setProfile,
-        setAuthenticated,
-        clearAuth,
-    } = useAuthStore();
+    const { isAuthenticated, setProfile, setAuthenticated, clearAuth } =
+        useAuthStore();
     const segments = useSegments();
 
-    // Listener de sesión de Supabase — sincroniza el store al arrancar y en cambios
     useEffect(() => {
         const {
             data: { subscription },
@@ -48,7 +42,7 @@ function RootNavigator() {
                     setProfile(p);
                     queryClient.setQueryData(["profile", session.user.id], p);
                 } catch {
-                    // trigger aún procesando, se reintentará en la próxima carga
+                    // perfil aún no creado por el trigger, se reintentará
                 }
             }
 
@@ -63,7 +57,6 @@ function RootNavigator() {
         return () => subscription.unsubscribe();
     }, []);
 
-    // Guard de navegación basado en autenticación
     useEffect(() => {
         const inAuthGroup = segments[0] === "autenticacion";
 
@@ -72,7 +65,7 @@ function RootNavigator() {
         }
 
         if (isAuthenticated && inAuthGroup) {
-            router.replace("/(tabs)" as any);
+            router.replace("/(tabs)/subastas" as any);
         }
     }, [isAuthenticated, segments]);
 
@@ -81,8 +74,8 @@ function RootNavigator() {
             value={colorScheme === "dark" ? DarkTheme : DefaultTheme}
         >
             <Stack screenOptions={{ headerShown: false }}>
-                <Stack.Screen name="autenticacion" />
                 <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="autenticacion" />
             </Stack>
         </ThemeProvider>
     );

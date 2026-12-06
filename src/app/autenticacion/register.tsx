@@ -1,3 +1,14 @@
+import { AuthButton } from "@/modules/autenticacion/_components/AuthButton";
+import { AuthInput } from "@/modules/autenticacion/_components/AuthInput";
+import { AvatarPicker } from "@/modules/autenticacion/_components/AvatarPicker";
+import { DepartamentoSelector } from "@/modules/autenticacion/_components/DepartamentoSelector";
+import { useSignUp } from "@/modules/autenticacion/hooks/useSignUp";
+import { service_profile_checkUsername } from "@/modules/autenticacion/services/service_profile_checkUsername";
+import {
+    registerSchema,
+    type RegisterForm,
+} from "@/modules/autenticacion/types";
+import { getInitials } from "@/modules/autenticacion/utils/auth.utils";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
@@ -13,14 +24,6 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import { AuthButton } from "./_components/AuthButton";
-import { AuthInput } from "./_components/AuthInput";
-import { AvatarPicker } from "./_components/AvatarPicker";
-import { DepartamentoSelector } from "./_components/DepartamentoSelector";
-import { useSignUp } from "./hooks/useSignUp";
-import { service_profile_checkUsername } from "./services/service_profile_checkUsername";
-import { registerSchema, type RegisterForm } from "./types";
-import { getInitials } from "./utils/auth.utils";
 
 export default function RegisterScreen() {
     const [avatarUri, setAvatarUri] = useState<string | null>(null);
