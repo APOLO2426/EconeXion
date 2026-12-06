@@ -1,11 +1,13 @@
 import {
-  CupSoda,
-  Droplet,
-  Milk,
-  Package,
-  Recycle,
-  Wine,
-  type LucideIcon,
+    CupSoda,
+    Droplet,
+    Milk,
+    Newspaper,
+    Package,
+    Recycle,
+    Wine,
+    Wrench,
+    type LucideIcon
 } from 'lucide-react-native'
 
 export interface CategoriaVisual {
@@ -23,6 +25,8 @@ const VISUALES: Record<string, CategoriaVisual> = {
   carton: { Icono: Package, color: '#92400e', fondo: '#fdf2e9' },
   plastico: { Icono: Milk, color: '#0284c7', fondo: '#e0f2fe' },
   vidrio: { Icono: Wine, color: '#0d9488', fondo: '#ccfbf1' },
+  papel: { Icono: Newspaper, color: '#7c3aed', fondo: '#ede9fe' },
+  chatarra: { Icono: Wrench, color: '#b91c1c', fondo: '#fee2e2' },
 }
 
 const VISUAL_DEFECTO: CategoriaVisual = { Icono: Recycle, color: '#0078aa', fondo: '#e0f2fe' }
@@ -36,7 +40,7 @@ function normalizar(nombre: string): string {
 }
 
 /**
- * Icono y color característico de cada material de rutas (Aceite, Aluminio, Cartón, Plástico, Vidrio)
+ * Icono y color característico de cada material de rutas (Aceite, Aluminio, Cartón, Plástico, Vidrio, Papel, Chatarra)
  */
 export function getCategoriaVisual(nombre?: string | null): CategoriaVisual {
   if (!nombre) return VISUAL_DEFECTO

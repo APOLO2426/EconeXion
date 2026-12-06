@@ -17,16 +17,16 @@ Módulo que permite a vendedores publicar materiales reciclables disponibles par
 
 ## RESTRICCIONES POR PLAN DE SUSCRIPCIÓN
 
-| Plan              | Precio    | Puntos por ruta | Rutas por semana | Categorías             |
-| ----------------- | --------- | --------------- | ---------------- | ---------------------- |
-| Free              | 0 Bs      | 3               | 2                | Todas                  |
-| Cartón y Plástico | 50 Bs/mes | 10              | Ilimitadas       | Solo Cartón y Plástico |
-| Plus Ilimitado    | 90 Bs/mes | Ilimitados      | Ilimitadas       | Todas                  |
+| Plan   | Precio    | Puntos por ruta | Rutas por semana | Categorías |
+| ------ | --------- | --------------- | ---------------- | ---------- |
+| Gratis | 0 Bs      | 3               | 2                | Todas      |
+| Pro    | 50 Bs/mes | 5               | Ilimitadas       | Todas      |
+| Plus   | 90 Bs/mes | Ilimitados      | Ilimitadas       | Todas      |
 
 Cuando el comprador alcanza el límite de puntos de su plan:
 
 - El selector del mapa se bloquea visualmente (puntos no seleccionables).
-- Se muestra un banner con el plan actual, el límite alcanzado y cuántos días faltan para renovar (plan Free) o una invitación a mejorar el plan.
+- Se muestra un banner con el plan actual, el límite alcanzado y cuántos días faltan para renovar (plan Gratis) o una invitación a mejorar el plan.
 
 Cuando el comprador alcanza el límite de rutas por semana:
 
@@ -100,7 +100,8 @@ score = calificacion_vendedor - (total_rechazos * 0.1)
 - **RF-17.** WHEN el flow de coordinación se activa para una parada THE SYSTEM SHALL enviar al vendedor una notificación con las opciones de horario configuradas por el comprador para el día actual (priorizando el día actual para optimizar recursos), presentadas como botones: **Confirmar [hora inicio – hora fin]** / **No puedo ese horario** / (opciones de otros horarios del mismo día si hay más de uno).
 - **RF-18.** WHEN el vendedor selecciona "Confirmar [horario]" THE SYSTEM SHALL marcar esa reserva como `reservado` y registrar el horario acordado en `franja_horaria_texto`.
 - **RF-19.** WHEN el vendedor selecciona "No puedo ese horario" THE SYSTEM SHALL mostrar los demás horarios disponibles del comprador (mismo día primero, otros días después) como nuevas opciones de confirmación.
-- **RF-20.** WHEN el vendedor rechaza todos los horarios disponibles THE SYSTEM SHALL marcar esa reserva como `cancelado`, devolver el stock, incrementar `total_rechazos` del vendedor en 1 y recalcular el score de visibilidad. THE SYSTEM SHALL notificar al comprador y ofrecerle reemplazar esa parada o continuar sin ella.
+- **RF-20.** WHEN el vendedor rechaza todos los horarios disponibles THE SYSTEM SHALL marcar esa reserva como `cancelado` y devolver el stock. Rechazar por horario **no penaliza** al vendedor (no incrementa `total_rechazos`). THE SYSTEM SHALL notificar al comprador en su bandeja de mensajes y ofrecerle reemplazar esa parada o continuar sin ella.
+- **RF-20b.** WHEN se genera una ruta THE SYSTEM SHALL crear para cada reserva una conversación informativa (no en tiempo real, sin texto libre) visible en la bandeja de mensajes de comprador y vendedor. El primer mensaje lo envía automáticamente el comprador con sus horarios; el vendedor responde desde ese mensaje con "Aceptar [horario]" o "No puedo en estos horarios". Los cambios de estado (horario aceptado/rechazado, ruta iniciada, entrega registrada, cancelación) se agregan como mensajes automáticos.
 - **RF-21.** WHEN el horario confirmado de una parada es posterior al horario de otra parada ya confirmada THE SYSTEM SHALL reordenar las paradas según los horarios confirmados (la parada con horario más temprano pasa a ser la primera).
 - **RF-22.** WHEN todas las paradas están confirmadas o canceladas THE SYSTEM SHALL actualizar el orden final de `ruta_paradas` y habilitar el botón "Iniciar ruta".
 

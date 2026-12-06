@@ -1,9 +1,10 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { service_subastas_cerrar } from '../services/service_subastas_cerrar'
 import { service_subastas_getById } from '../services/service_subastas_getById'
 import { service_subastas_getMejorPuja } from '../services/service_subastas_getMejorPuja'
+import { service_subastas_getParticipantes } from '../services/service_subastas_getParticipantes'
+import { service_subastas_cancelarPreinscripcion, service_subastas_checkPreinscripcion, service_subastas_preinscribir } from '../services/service_subastas_preinscribir'
 import { service_subastas_pujar } from '../services/service_subastas_pujar'
-import { service_subastas_cerrar } from '../services/service_subastas_cerrar'
-import { service_subastas_preinscribir, service_subastas_cancelarPreinscripcion, service_subastas_checkPreinscripcion } from '../services/service_subastas_preinscribir'
 
 export function useSubastaDetalle(id: string, compradorId?: string) {
   const qc = useQueryClient()
@@ -22,6 +23,14 @@ export function useSubastaDetalle(id: string, compradorId?: string) {
     refetchInterval: 3_000,
   })
 
+  // Vista en vivo: quién pujó y cuántas veces (alimenta la animación +1)
+  const participantes = useQuery({
+    queryKey: ['subastas', 'participantes', id],
+    queryFn: () => service_subastas_getParticipantes(id),
+    enabled: !!id,
+    refetchInterval: 2_000,
+  })
+
   const preinscrito = useQuery({
     queryKey: ['subastas', 'preinscrito', id, compradorId],
     queryFn: () => service_subastas_checkPreinscripcion(id, compradorId!),
@@ -33,6 +42,7 @@ export function useSubastaDetalle(id: string, compradorId?: string) {
       service_subastas_pujar(id, compradorId!, subasta.data?.precio ?? 0),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['subastas', 'mejor-puja', id] })
+      qc.invalidateQueries({ queryKey: ['subastas', 'participantes', id] })
     },
   })
 
@@ -57,6 +67,7 @@ export function useSubastaDetalle(id: string, compradorId?: string) {
   return {
     subasta,
     mejorPuja,
+    participantes,
     preinscrito,
     pujar,
     cerrar,

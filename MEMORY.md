@@ -56,7 +56,11 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 ## BRANDING
 
-- Color primario: `#208AEF` | Splash bg: `#208AEF` | Android icon bg: `#E6F4FE`
+- Color primario: `#208AEF` | Splash bg: `#FFFFFF` | Android icon bg: `#FFFFFF`
+- Logo fuente: `assets/images/econexion.svg` (degradado verde → azul → negro, viewBox 1080)
+- PNG generados desde el SVG con Edge headless (sin dependencias): `econexion-icon.png` (1024, fondo blanco; icon + ios.icon), `econexion-adaptive-foreground.png` (logo al 62%, transparente), `econexion-adaptive-monochrome.png` (silueta blanca; también icono de expo-notifications), `econexion-splash.png` (transparente, imageWidth 160), `econexion-favicon.png` (48). Los iconos Expo antiguos siguen en la carpeta sin uso
+- `src/components/shared/AppLogo.tsx` (`size`, `badge`) → logo SVG con expo-image; `badge` lo pone en círculo blanco para fondos oscuros (el extremo negro no se ve sobre `#003246`). Usado en `autenticacion/login.tsx`
+- Los cambios de icono/splash requieren un nuevo dev build (`bunx expo run:android` / `eas build`)
 
 ## ARQUITECTURA: src/modules/
 
@@ -177,6 +181,15 @@ Imports relativos dentro de un mismo módulo no cambian. Imports cruzados entre 
 - `BotonPuja` → muestra puja actual vs próxima (+INCREMENTO_PUJA), botón verde con loading state
 - `FranjaSelector` → selector visual 2 opciones (Mañana 09:00 / Noche 19:00) con iconos lucide
 - `PreinscripcionBanner` → banner para subastas programadas con toggle inscribir/cancelar y loading state
+- **Vista en vivo (RNF-07)**: si `en_curso`, detalle.tsx hace early return de `_components/vivo/SubastaEnVivo` (pantalla completa propia):
+    - `VivoHeader` (volver, píldora EN VIVO pulsante, timer chip rojo ≤60s, barra de progreso de los 10 min) + `VistaSelector` (segmentado "En vivo"/"Producto", indicador sigue el swipe vía shared value)
+    - Pager horizontal `Animated.ScrollView pagingEnabled`: pág 0 `VistaEnVivo` (mini-card del producto que lleva a pág 1, `RadarSubasta`, stats postores/pujas, leyenda), pág 1 `VistaProducto` (galería con dots y etiqueta "Foto de vencimiento", datos, subastador, "Cómo funciona")
+    - `DockPuja` fijo abajo en ambas vistas: puja más alta + estado (Sé el primero / Vas ganando / Te superaron / Líder) + botón "Pujar Bs X"; si es autor o rol vendedor muestra motivo en vez del botón
+    - `hooks/useCuentaRegresiva(fechaCierre, onExpire)` → segundos, llama onExpire una vez. `TimerBanner` y `BotonPuja` quedaron sin uso
+        - `ParticipanteBurbuja`: avatar + contador; "+1" flotante y rebote cuando sube `total_pujas`; corona al líder; borde verde = "Tú"; `ZoomIn` al entrar y `LinearTransition` al reordenarse
+        - `AvatarUsuario`: foto o iniciales (`getInitials` de autenticacion)
+        - `service_subastas_getParticipantes(id)` agrupa pujas por comprador (join profiles), orden por monto desc; query `participantes` en `useSubastaDetalle` con polling 2s (sin Realtime)
+        - Lint `react-hooks/refs`: no leer refs en render → RadarSubasta usa estado `idsIniciales` para saber quién es nuevo
 
 ## MÓDULO SUBASTAS — PANTALLAS COMPLETADAS
 
@@ -307,6 +320,26 @@ autenticacion/           → Stack auth (login, register, verify-email)
 - DB: política `horarios_select_vendedor_con_reserva` + `private.fn_vendedor_atiende_comprador(comprador_id)`; trigger `trg_validar_respuesta_horario` (BEFORE UPDATE en reservas `mapa_ruta`): solo el vendedor de la publicación puede pasar `pendiente_horario → reservado` o marcar `rechazado_por_vendedor` (error `solo_vendedor_responde`)
 - Utils: `DIAS_CORTOS`, `DIAS_LARGOS`, `textoFranjaHorario`, `nombreComprador`, `resumenSolicitud`
 - Pendiente: push al vendedor (RF-17), reordenar paradas por horario confirmado (RF-21), ofrecer reemplazo de parada rechazada (RF-20)
+  **Bandeja de mensajes comprador-vendedor (migración 023):** reemplaza la pantalla Solicitudes
+- Dónde se guarda: tabla `mensajes_reserva` en Supabase (comprador y vendedor están en teléfonos distintos; MMKV/SecureStore son solo locales). Lo "leído" sí es local: `store/chatLeidos.store.ts` (zustand persist + `utils/secureStorage.ts`, máx. 25 conversaciones)
+- MMKV no se usa: no estaba enlazado en ningún build y `react-native-nitro-modules` no está en package.json
+- Una conversación = una reserva de ruta. Sin texto libre ni tiempo real (refetch cada 30 s). La app solo tiene SELECT (RLS `mensajes_select_participantes` + `private.fn_participa_en_reserva`); los mensajes los escribe el trigger `trg_registrar_mensaje_reserva` (`private.fn_registrar_mensaje_reserva`, SECURITY DEFINER, EXECUTE revocado)
+- Tipos (`tipo_mensaje_reserva`): `horarios_enviados` (al crear la reserva, con copia de los horarios del comprador en `contenido.horarios`), `horario_aceptado` (`contenido.franja`), `horario_rechazado`, `reserva_cancelada`, `ruta_iniciada`, `entrega_completada` (`contenido.cantidad_real`)
+- Se eliminó `trg_handle_rechazo_vendedor`: rechazar por horario ya NO suma `total_rechazos` (la función `fn_handle_rechazo_vendedor` sigue en la DB sin trigger)
+- App: `rutas/bandeja.tsx` (lista, `ConversacionItem`) y `rutas/conversacion/[id].tsx` (`MensajeBurbuja`; el vendedor acepta una franja o pulsa "No puedo en estos horarios"). Hooks en `hooks/useConversaciones.ts`; servicio `service_rutas_getConversaciones.ts`; textos en `textoMensajeReserva`
+- Botón bandeja (Inbox) en el header del mapa para ambos roles; contador = horarios por responder + conversaciones con mensajes no leídos. `EstadoCoordinacion` tiene "Ver mensajes"
+- Eliminados (estaban en git): `rutas/solicitudes.tsx`, `SolicitudCard`, `FlowHorarios`, `useSolicitudesVendedor`, `service_rutas_getSolicitudesVendedor`, tipo `SolicitudVendedor`
+- Spec actualizada: RF-20 (sin penalización) y RF-20b (bandeja)
+  **Pesaje y precio sugerido:**
+- `_components/AvisoPesaje.tsx` (prop `rol`): "Pesen el material y acuerden el precio". Se muestra al comprador en `ruta-activa` (antes y después de iniciar) y al vendedor en `solicitudes` (cabecera de la lista). El modal "Confirmar entrega" también pide pesar/medir junto al vendedor
+- El precio es SUGERIDO y negociable en persona: `PuntoPanel` ("· sugerido" + "Negociable en persona"), botón "Agregar … · ≈ Bs X", `ParadaCard` ("≈ Bs X sugerido"), `SolicitudCard` ("sugerido · negociable"), `publicar.tsx` (label "Precio sugerido (Bs/u)" + texto de ayuda)
+- Pendiente opcional: registrar el monto acordado en `reservas.monto_final_pagado` al confirmar la entrega
+  **Ruta iniciada a pantalla completa:**
+- `_components/RutaMapa.tsx`: mapa de la ruta reutilizable (polyline + paradas numeradas). `interactivo` = pan/zoom + `UserLocation` + botón "centrar" (`fitBounds`). Encuadre con `initialViewState` para que los refetch (cada 10 s) no muevan el mapa
+- `ruta-activa.tsx`: antes de iniciar → mini mapa 200 px + lista; con la ruta iniciada → mapa a pantalla completa, header flotante con progreso de entregas y panel inferior plegable (siguiente parada / todas)
+- `calcularBounds(coords)` en `utils/mapa.config.ts`
+- La barra de tabs sigue visible en ruta-activa (no se ocultó)
+  **Panel del punto vs. barra "Generar ruta":** con el carrito no vacío, `panelContainer` sube `ALTO_CARRITO_BADGE + 12` (constante exportada en `CarritoBadge.tsx`) para no quedar tapado. Si la necesidad ya está cubierta, `PuntoPanel` muestra "Necesito más · cambiar cantidad" (abre el filtro) en vez de un aviso gris
   **Filtro obligatorio material + cantidad (RF-05):**
 - Estado `necesidad: { categoria_id, cantidad } | null` en `rutas/index.tsx` (reemplaza `categoriaFiltro` suelto). Schema zod `necesidadMaterialSchema`
 - `FiltroMaterialModal`: elegir material + cantidad (unidad tomada de las publicaciones vía `unidadDeCategoria`). "Ver todos los materiales" quita el filtro
@@ -324,13 +357,21 @@ autenticacion/           → Stack auth (login, register, verify-email)
 - `PuntoPanel` prop `soloLectura`: muestra "Cambia a comprador en tu perfil para comprar" en lugar del botón de carrito
   **Filtro de tipo de venta en el mapa:**
 - `service_rutas_getPuntosVendedor` filtra `.eq('publicaciones.tipo_venta', 'ruta')`: el mapa de rutas solo muestra residuos (Aceite, Aluminio, Cartón, Plástico, Vidrio). Antes mostraba también publicaciones de subasta (Alimentos, Muebles)
-  **Datos de prueba (rutas):**
-- Punto "Punto Las Brisas" (`01a24aaf-25be-7b45-ac33-8f289d70badf`) de `vendedor_test`, Santa Cruz, cerca del Mall Las Brisas (4to anillo), lat -17.7472 / lng -63.1748
-- Publicación "Aceite de cocina usado" (`01a24aaf-25be-7e1d-966b-264d6b2f7606`), categoría Aceite, 60 litros, Bs 2.50/litro
+  **Pantalla de planes del comprador (solo lectura):**
+- Migración `planes_renombrar_gratis_pro_plus`: nombres Gratis / Pro / Plus (códigos `free` / `plan_50` / `plan_90` sin cambios). Pro = 5 puntos por ruta, rutas ilimitadas, todos los materiales (se borraron sus filas de `plan_categorias_permitidas`). `LimitePlanBanner` detecta el plan gratis por `planCodigo`, no por nombre
+- `rutas/planes.tsx`: lista los planes activos de `planes_suscripcion` (Gratis / Pro / Plus) con precio, puntos por ruta, rutas por semana y materiales; marca "Tu plan" (sin suscripción activa = Free) con uso semanal y fecha de vencimiento
+- Schema zod `planSuscripcionSchema` (types), `service_rutas_getPlanes` (embed `plan_categorias_permitidas(categorias)`, valida con zod), hook `usePlanes`, `_components/PlanCard`, `utils/planes.utils.ts`
+- Acceso: botón `Crown` en el header del mapa (solo comprador), "Mejorar" de `LimitePlanBanner` y opción "Ver planes" de la alerta de límite de rutas
+- Pendiente: contratar/cambiar plan (no especificado; `suscripciones_comprador` tiene `estado pendiente_pago` y `comprobante_qr_url`)
+  **Datos de demo (06/12/2026, todo en Santa Cruz de la Sierra):**
+- Se borraron TODAS las publicaciones, puntos, reservas, rutas, paradas, pujas, preinscripciones, mensajes y calificaciones; se conservaron usuarios, horarios, categorías y planes. `total_rechazos` reiniciado a 0
+- Respaldo de lo borrado en el esquema `respaldo` (no expuesto a la API): tablas `*_20261206` (publicaciones, puntos_vendedor, reservas, rutas, ruta_paradas, pujas, subasta_preinscripciones, mensajes_reserva, calificaciones)
+- Categorías nuevas: `Papel` y `Chatarra` (ruta; iconos Newspaper morado y Wrench rojo en `categoria.config.ts`), `Electrodomésticos` y `Ropa y calzado` (subasta; sin vencimiento)
+- Rutas: 22 publicaciones en 11 puntos con nombres de negocio (vendedor_test: El Arriero/Equipetrol, Condominio Las Palmas/Urbari, Taller Don Lucho/Parque Industrial, Fotocopias Universitaria/UAGRM, Mercado Abasto; vendedor2: Acopio Los Pozos, Pollería Sabor Cruceño/Villa 1ro de Mayo, Distribuidora Plan 3000, Ferretería Pampa de la Isla, Torre Ventura, Bar La Ramada). Cubre los 7 materiales
+- Subastas: 11, en puntos "Almacén Mendoza – Centro" (vendedor_test) y "Mueblería Mutualista" (vendedor2). Una de vendedor2 ("Sofá de 3 cuerpos") quedó `en_curso` 07:46–07:56 BOT del 06/12; el resto programadas en franjas 09:00/19:00 del 06/12 y 07/12. Alimentos con vencimiento ≥ 1 mes
+- `alvarito1624` queda como comprador de la demo (rol comprador)
 - `publicaciones` tiene `chk_imagenes_no_vacio`: siempre requiere al menos 1 imagen
-- `vendedor2` (`2ecacd4c-5088-47e6-8bb1-8d98a06490ae`, rol vendedor): "Acopio Los Pozos" (-17.7268, -63.1502) con "Latas de aluminio aplastadas" 40 kg a Bs 8/kg; "Punto Equipetrol" (-17.7612, -63.1968) con "Aceite vegetal usado" 30 L a Bs 3/L
-- Imágenes de prueba: usar Unsplash (`images.unsplash.com`). Wikimedia bloquea el user-agent `okhttp` de Android
-- Ruta `01a24ac7-...fad08` de alvarito1624 cancelada a mano (stock de aceite devuelto a 60 L)
+- Imágenes de prueba: usar Unsplash (`images.unsplash.com`, verificadas con user-agent `okhttp`). Wikimedia bloquea el user-agent `okhttp` de Android
   **Configuración del mapa (`src/modules/rutas/utils/mapa.config.ts`):**
 - Estilo: OpenFreeMap Liberty (`https://tiles.openfreemap.org/styles/liberty`), datos OSM con calles, sin API key. Reemplaza a `demotiles.maplibre.org` (solo países)
 - `BOLIVIA_BOUNDS` restringe el paneo a Bolivia; `MAPA_MIN_ZOOM = 5`

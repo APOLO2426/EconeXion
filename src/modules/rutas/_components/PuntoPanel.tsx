@@ -98,11 +98,22 @@ export function PuntoPanel({
             );
         }
         if (maximo <= 0) {
+            // Ya cubrió lo que necesitaba: para sumar este punto debe aumentar la cantidad
             return (
-                <View style={styles.btnBloqueado}>
-                    <Text style={styles.btnBloqueadoText}>
+                <View style={styles.cubiertoBox}>
+                    <Text style={styles.cubiertoText}>
                         Ya cubriste la cantidad que necesitas
                     </Text>
+                    <TouchableOpacity
+                        style={styles.btnSecundario}
+                        onPress={onDefinirNecesidad}
+                        activeOpacity={0.8}
+                    >
+                        <SlidersHorizontal size={16} color="#003246" />
+                        <Text style={styles.btnSecundarioText}>
+                            Necesito más · cambiar cantidad
+                        </Text>
+                    </TouchableOpacity>
                 </View>
             );
         }
@@ -136,7 +147,7 @@ export function PuntoPanel({
                     <Text style={styles.btnAgregarText}>
                         Agregar {cantidad} {unidad}
                         {precio > 0
-                            ? ` · Bs ${(cantidad * precio).toFixed(2)}`
+                            ? ` · ≈ Bs ${(cantidad * precio).toFixed(2)}`
                             : ""}
                     </Text>
                 </TouchableOpacity>
@@ -189,7 +200,18 @@ export function PuntoPanel({
                         {precio === 0
                             ? "Gratis"
                             : `Bs ${precio.toFixed(2)} / ${unidad}`}
+                        {precio > 0 && (
+                            <Text style={styles.precioSugerido}>
+                                {" "}
+                                · sugerido
+                            </Text>
+                        )}
                     </Text>
+                    {precio > 0 && (
+                        <Text style={styles.negociable}>
+                            Negociable en persona al momento de la entrega
+                        </Text>
+                    )}
                 </View>
             </View>
 
@@ -241,6 +263,8 @@ const styles = StyleSheet.create({
     categoria: { fontSize: 11, color: "#0078aa" },
     cantidad: { fontSize: 12, color: "#475569" },
     precio: { fontSize: 13, fontWeight: "700", color: "#55d23c" },
+    precioSugerido: { fontSize: 11, fontWeight: "600", color: "#64748b" },
+    negociable: { fontSize: 11, color: "#64748b" },
     agregarBox: { gap: 8 },
     btnAgregar: {
         backgroundColor: "#55d23c",
@@ -282,4 +306,11 @@ const styles = StyleSheet.create({
         justifyContent: "center",
     },
     btnBloqueadoText: { fontSize: 13, color: "#94a3b8", fontWeight: "600" },
+    cubiertoBox: { gap: 8 },
+    cubiertoText: {
+        fontSize: 12,
+        fontWeight: "600",
+        color: "#16a34a",
+        textAlign: "center",
+    },
 });

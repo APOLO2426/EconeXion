@@ -1,24 +1,21 @@
 import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
+import { AvisoPesaje } from "@/modules/rutas/_components/AvisoPesaje";
 import { EstadoCoordinacion } from "@/modules/rutas/_components/EstadoCoordinacion";
 import { ParadaCard } from "@/modules/rutas/_components/ParadaCard";
+import {
+    RutaMapa,
+    type ParadaMapa,
+} from "@/modules/rutas/_components/RutaMapa";
 import { useRutaActiva } from "@/modules/rutas/hooks/useRutaActiva";
-import type { ReservaRuta } from "@/modules/rutas/types";
-import { MAPA_STYLE_URL } from "@/modules/rutas/utils/mapa.config";
+import type { ReservaRuta, RutaParada } from "@/modules/rutas/types";
 import {
     decodificarPolyline,
     estaCerca,
 } from "@/modules/rutas/utils/rutas.utils";
-import {
-    Camera,
-    GeoJSONSource,
-    Layer,
-    Map,
-    Marker,
-} from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
-import { ArrowLeft } from "lucide-react-native";
+import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -34,6 +31,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const INTERVALO_GPS = 5 * 60 * 1000;
 
+interface PuntoParada {
+    latitud: number;
+    longitud: number;
+    alias?: string;
+}
+
+function puntoDeParada(p: RutaParada): PuntoParada | undefined {
+    return (
+        (p.reservas as ReservaRuta | null)?.publicaciones as
+            | Record<string, unknown>
+            | undefined
+    )?.puntos_vendedor as PuntoParada | undefined;
+}
+
 export default function RutaActivaScreen() {
     const profile = useAuthStore((s) => s.profile);
     const { query, completarParada, completarRuta, iniciarRuta, cancelarRuta } =
@@ -43,6 +54,7 @@ export default function RutaActivaScreen() {
     const [paradaCompletando, setParadaCompletando] = useState<string | null>(
         null,
     );
+    const [panelExpandido, setPanelExpandido] = useState(false);
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const datos = query.data;
@@ -69,13 +81,7 @@ export default function RutaActivaScreen() {
             );
             if (!siguiente?.reservas) return;
 
-            const punto = (
-                siguiente.reservas.publicaciones as
-                    | Record<string, unknown>
-                    | undefined
-            )?.puntos_vendedor as
-                | { latitud: number; longitud: number; alias?: string }
-                | undefined;
+            const punto = puntoDeParada(siguiente);
             if (!punto) return;
 
             if (
@@ -161,9 +167,6 @@ export default function RutaActivaScreen() {
         ? decodificarPolyline(ruta.polyline_codificada)
         : [];
 
-    const mapaCenter: [number, number] | undefined =
-        polylineCoords.length > 0 ? polylineCoords[0] : undefined;
-
     // Estado del flow de horarios (lo responden los vendedores)
     const estadosReserva = paradas.map(
         (p) => (p.reservas as ReservaRuta | null)?.estado,
@@ -175,9 +178,30 @@ export default function RutaActivaScreen() {
     const vigentes = estadosReserva.filter(
         (e) => e !== "cancelado" && e !== "expirado",
     ).length;
+    const entregadas = paradas.filter((p) => p.completada).length;
     const rutaIniciada = estadosReserva.some(
         (e) => e === "en_ruta" || e === "completado",
     );
+
+    const siguienteParada = paradas.find(
+        (p) =>
+            !p.completada &&
+            (p.reservas as ReservaRuta | null)?.estado === "en_ruta",
+    );
+
+    const paradasMapa: ParadaMapa[] = paradas.flatMap((p) => {
+        const punto = puntoDeParada(p);
+        if (!punto) return [];
+        return [
+            {
+                id: p.id,
+                orden: p.orden_visita,
+                lngLat: [Number(punto.longitud), Number(punto.latitud)],
+                completada: p.completada,
+                esSiguiente: siguienteParada?.id === p.id,
+            },
+        ];
+    });
 
     const handleIniciarRuta = () => {
         if (!ruta) return;
@@ -193,11 +217,6 @@ export default function RutaActivaScreen() {
             onError: () => Alert.alert("Error", "No se pudo cerrar la ruta."),
         });
     };
-    const siguienteParada = paradas.find(
-        (p) =>
-            !p.completada &&
-            (p.reservas as ReservaRuta | null)?.estado === "en_ruta",
-    );
 
     if (query.isLoading) {
         return (
@@ -225,6 +244,148 @@ export default function RutaActivaScreen() {
         );
     }
 
+    const resumenRuta = `${ruta.distancia_total_km?.toFixed(1)} km · ${ruta.duracion_estimada_min} min est.`;
+
+    const modalEntrega = paradaCompletando && (
+        <View style={styles.entregaModal}>
+            <Text style={styles.entregaTitle}>Confirmar entrega</Text>
+            <Text style={styles.entregaAviso}>
+                Pesa o mide el material junto al vendedor e ingresa la cantidad
+                real que recibiste.
+            </Text>
+            <Text style={styles.entregaLabel}>Cantidad real entregada:</Text>
+            <TextInput
+                style={styles.entregaInput}
+                value={cantidadReal}
+                onChangeText={setCantidadReal}
+                keyboardType="numeric"
+                autoFocus
+            />
+            <View style={styles.entregaRow}>
+                <TouchableOpacity
+                    style={styles.entregaBtnCancel}
+                    onPress={() => setParadaCompletando(null)}
+                >
+                    <Text style={styles.entregaBtnCancelText}>Cancelar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={styles.entregaBtn}
+                    onPress={confirmarEntrega}
+                    disabled={completarParada.isPending}
+                >
+                    {completarParada.isPending ? (
+                        <ActivityIndicator color="#fff" />
+                    ) : (
+                        <Text style={styles.entregaBtnText}>Confirmar</Text>
+                    )}
+                </TouchableOpacity>
+            </View>
+        </View>
+    );
+
+    // ─── Ruta iniciada: mapa a pantalla completa + panel inferior ───
+    if (rutaIniciada) {
+        const paradasPanel = panelExpandido
+            ? paradas
+            : siguienteParada
+              ? [siguienteParada]
+              : [];
+
+        return (
+            <View style={styles.full}>
+                <RutaMapa
+                    style={StyleSheet.absoluteFill}
+                    polyline={polylineCoords}
+                    paradas={paradasMapa}
+                    interactivo
+                    espaciado={{ top: 96, bottom: 280 }}
+                    botonCentrarBottom={panelExpandido ? 420 : 300}
+                />
+
+                <SafeAreaView
+                    edges={["top"]}
+                    style={styles.headerFlotante}
+                    pointerEvents="box-none"
+                >
+                    <View style={styles.headerCard}>
+                        <TouchableOpacity
+                            onPress={() => router.back()}
+                            style={styles.backBtnClaro}
+                            accessibilityLabel="Volver"
+                        >
+                            <ArrowLeft size={20} color="#003246" />
+                        </TouchableOpacity>
+                        <View style={styles.headerInfo}>
+                            <Text style={styles.headerTitleOscuro}>
+                                Ruta en curso
+                            </Text>
+                            <Text style={styles.headerSubOscuro}>
+                                {resumenRuta}
+                            </Text>
+                        </View>
+                        <View style={styles.progresoBox}>
+                            <Text style={styles.progresoNum}>
+                                {entregadas}/{vigentes}
+                            </Text>
+                            <Text style={styles.progresoLabel}>entregas</Text>
+                        </View>
+                    </View>
+                </SafeAreaView>
+
+                <View
+                    style={[
+                        styles.panel,
+                        panelExpandido && styles.panelExpandido,
+                    ]}
+                >
+                    <TouchableOpacity
+                        style={styles.panelHandle}
+                        onPress={() => setPanelExpandido((v) => !v)}
+                        activeOpacity={0.8}
+                    >
+                        <View style={styles.handleBar} />
+                        <View style={styles.panelHandleRow}>
+                            <Text style={styles.panelTitulo}>
+                                {panelExpandido
+                                    ? `Todas las paradas (${paradas.length})`
+                                    : "Siguiente parada"}
+                            </Text>
+                            {panelExpandido ? (
+                                <ChevronDown size={18} color="#64748b" />
+                            ) : (
+                                <ChevronUp size={18} color="#64748b" />
+                            )}
+                        </View>
+                    </TouchableOpacity>
+
+                    <ScrollView
+                        contentContainerStyle={styles.panelScroll}
+                        showsVerticalScrollIndicator={false}
+                    >
+                        <AvisoPesaje rol="comprador" />
+                        {paradasPanel.length === 0 ? (
+                            <Text style={styles.sinPendientes}>
+                                No quedan paradas pendientes.
+                            </Text>
+                        ) : (
+                            paradasPanel.map((p) => (
+                                <ParadaCard
+                                    key={p.id}
+                                    parada={p}
+                                    esSiguiente={siguienteParada?.id === p.id}
+                                    onCompletar={() => handleCompletar(p)}
+                                />
+                            ))
+                        )}
+                    </ScrollView>
+                </View>
+
+                {modalEntrega}
+            </View>
+        );
+    }
+
+    // ─── Antes de iniciar: coordinación de horarios ───
     return (
         <SafeAreaView style={styles.safe}>
             <View style={styles.header}>
@@ -235,93 +396,35 @@ export default function RutaActivaScreen() {
                     <ArrowLeft size={22} color="#fff" />
                 </TouchableOpacity>
                 <View>
-                    <Text style={styles.headerTitle}>Ruta en curso</Text>
-                    <Text style={styles.headerSub}>
-                        {ruta.distancia_total_km?.toFixed(1)} km ·{" "}
-                        {ruta.duracion_estimada_min} min est.
-                    </Text>
+                    <Text style={styles.headerTitle}>Ruta en preparación</Text>
+                    <Text style={styles.headerSub}>{resumenRuta}</Text>
                 </View>
             </View>
 
             <View style={styles.miniMapa}>
-                <Map
-                    style={styles.mapaView}
-                    mapStyle={MAPA_STYLE_URL}
-                    dragPan={false}
-                    touchZoom={false}
-                    compass={false}
-                    logo={false}
-                    attribution={false}
-                >
-                    {mapaCenter && <Camera zoom={12} center={mapaCenter} />}
-
-                    {polylineCoords.length > 0 && (
-                        <GeoJSONSource
-                            id="ruta-shape"
-                            data={{
-                                type: "Feature",
-                                geometry: {
-                                    type: "LineString",
-                                    coordinates: polylineCoords,
-                                },
-                                properties: {},
-                            }}
-                        >
-                            <Layer
-                                id="ruta-linea"
-                                type="line"
-                                paint={{
-                                    "line-color": "#0078aa",
-                                    "line-width": 3,
-                                    "line-opacity": 0.8,
-                                }}
-                            />
-                        </GeoJSONSource>
-                    )}
-
-                    {paradas.map((p) => {
-                        const punto = (
-                            (p.reservas as ReservaRuta | null)
-                                ?.publicaciones as
-                                | Record<string, unknown>
-                                | undefined
-                        )?.puntos_vendedor as
-                            | { latitud: number; longitud: number }
-                            | undefined;
-                        if (!punto) return null;
-                        return (
-                            <Marker
-                                key={p.id}
-                                id={`parada-${p.id}`}
-                                lngLat={[punto.longitud, punto.latitud]}
-                            >
-                                <View
-                                    style={[
-                                        styles.paradaMarcador,
-                                        p.completada && styles.paradaMarcadorOk,
-                                    ]}
-                                >
-                                    <Text style={styles.paradaMarcadorNum}>
-                                        {p.orden_visita}
-                                    </Text>
-                                </View>
-                            </Marker>
-                        );
-                    })}
-                </Map>
+                <RutaMapa
+                    polyline={polylineCoords}
+                    paradas={paradasMapa}
+                    interactivo={false}
+                />
             </View>
 
             <ScrollView contentContainerStyle={styles.scroll}>
-                {!rutaIniciada && (
-                    <EstadoCoordinacion
-                        pendientes={pendientesHorario}
-                        confirmadas={confirmadas}
-                        vigentes={vigentes}
-                        iniciando={iniciarRuta.isPending}
-                        cerrando={cancelarRuta.isPending}
-                        onIniciar={handleIniciarRuta}
-                        onCerrar={handleCerrarRuta}
-                    />
+                <EstadoCoordinacion
+                    pendientes={pendientesHorario}
+                    confirmadas={confirmadas}
+                    vigentes={vigentes}
+                    iniciando={iniciarRuta.isPending}
+                    cerrando={cancelarRuta.isPending}
+                    onIniciar={handleIniciarRuta}
+                    onCerrar={handleCerrarRuta}
+                    onVerMensajes={() => router.push("/rutas/bandeja" as never)}
+                />
+
+                {vigentes > 0 && (
+                    <View style={styles.avisoBox}>
+                        <AvisoPesaje rol="comprador" />
+                    </View>
                 )}
 
                 <Text style={styles.seccionTitle}>
@@ -331,56 +434,20 @@ export default function RutaActivaScreen() {
                     <ParadaCard
                         key={p.id}
                         parada={p}
-                        esSiguiente={siguienteParada?.id === p.id}
+                        esSiguiente={false}
                         onCompletar={() => handleCompletar(p)}
                     />
                 ))}
             </ScrollView>
 
-            {paradaCompletando && (
-                <View style={styles.entregaModal}>
-                    <Text style={styles.entregaTitle}>Confirmar entrega</Text>
-                    <Text style={styles.entregaLabel}>
-                        Cantidad real entregada:
-                    </Text>
-                    <TextInput
-                        style={styles.entregaInput}
-                        value={cantidadReal}
-                        onChangeText={setCantidadReal}
-                        keyboardType="numeric"
-                        autoFocus
-                    />
-                    <View style={styles.entregaRow}>
-                        <TouchableOpacity
-                            style={styles.entregaBtnCancel}
-                            onPress={() => setParadaCompletando(null)}
-                        >
-                            <Text style={styles.entregaBtnCancelText}>
-                                Cancelar
-                            </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={styles.entregaBtn}
-                            onPress={confirmarEntrega}
-                            disabled={completarParada.isPending}
-                        >
-                            {completarParada.isPending ? (
-                                <ActivityIndicator color="#fff" />
-                            ) : (
-                                <Text style={styles.entregaBtnText}>
-                                    Confirmar
-                                </Text>
-                            )}
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            )}
+            {modalEntrega}
         </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
     safe: { flex: 1, backgroundColor: "#f8fafc" },
+    full: { flex: 1, backgroundColor: "#f8fafc" },
     centered: {
         flex: 1,
         alignItems: "center",
@@ -399,20 +466,8 @@ const styles = StyleSheet.create({
     headerTitle: { fontSize: 17, fontWeight: "700", color: "#fff" },
     headerSub: { fontSize: 11, color: "#94c9d8", marginTop: 2 },
     miniMapa: { height: 200 },
-    mapaView: { flex: 1 },
-    paradaMarcador: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        backgroundColor: "#0078aa",
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 2,
-        borderColor: "#fff",
-    },
-    paradaMarcadorOk: { backgroundColor: "#55d23c" },
-    paradaMarcadorNum: { fontSize: 11, fontWeight: "800", color: "#fff" },
     scroll: { padding: 16, paddingBottom: 40 },
+    avisoBox: { marginBottom: 16 },
     seccionTitle: {
         fontSize: 13,
         fontWeight: "700",
@@ -429,6 +484,83 @@ const styles = StyleSheet.create({
         paddingVertical: 12,
     },
     btnVolverText: { fontSize: 14, fontWeight: "700", color: "#fff" },
+    // Pantalla completa
+    headerFlotante: { position: "absolute", top: 0, left: 0, right: 0 },
+    headerCard: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        marginHorizontal: 16,
+        marginTop: 8,
+        backgroundColor: "#fff",
+        borderRadius: 16,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        elevation: 6,
+        shadowColor: "#003246",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.15,
+        shadowRadius: 8,
+    },
+    backBtnClaro: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: "#f1f5f9",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    headerInfo: { flex: 1 },
+    headerTitleOscuro: { fontSize: 15, fontWeight: "700", color: "#003246" },
+    headerSubOscuro: { fontSize: 12, color: "#64748b", marginTop: 2 },
+    progresoBox: { alignItems: "center" },
+    progresoNum: { fontSize: 16, fontWeight: "800", color: "#55d23c" },
+    progresoLabel: { fontSize: 10, color: "#64748b" },
+    panel: {
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        maxHeight: "45%",
+        backgroundColor: "#f8fafc",
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        elevation: 10,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: -4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 12,
+    },
+    panelExpandido: { maxHeight: "70%" },
+    panelHandle: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 8 },
+    handleBar: {
+        alignSelf: "center",
+        width: 40,
+        height: 4,
+        borderRadius: 2,
+        backgroundColor: "#cbd5e1",
+        marginBottom: 8,
+    },
+    panelHandleRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+    },
+    panelTitulo: {
+        fontSize: 13,
+        fontWeight: "700",
+        color: "#003246",
+        textTransform: "uppercase",
+        letterSpacing: 0.5,
+    },
+    panelScroll: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
+    sinPendientes: {
+        fontSize: 13,
+        color: "#64748b",
+        textAlign: "center",
+        paddingVertical: 8,
+    },
+    // Modal de entrega
     entregaModal: {
         position: "absolute",
         bottom: 0,
@@ -439,13 +571,20 @@ const styles = StyleSheet.create({
         borderTopRightRadius: 24,
         padding: 24,
         gap: 12,
-        elevation: 10,
+        elevation: 12,
         shadowColor: "#000",
         shadowOffset: { width: 0, height: -4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
     },
     entregaTitle: { fontSize: 16, fontWeight: "700", color: "#003246" },
+    entregaAviso: {
+        fontSize: 12,
+        color: "#92400e",
+        backgroundColor: "#fffbeb",
+        borderRadius: 8,
+        padding: 8,
+    },
     entregaLabel: { fontSize: 13, color: "#64748b" },
     entregaInput: {
         borderWidth: 1.5,

@@ -1,9 +1,10 @@
 import type {
+    ConversacionReserva,
     Coordenada,
     ItemCarrito,
+    MensajeReserva,
     PublicacionRuta,
-    PuntoVendedorMapa,
-    SolicitudVendedor,
+    PuntoVendedorMapa
 } from '../types'
 
 export const UMBRAL_PROXIMIDAD_METROS = 200
@@ -222,17 +223,6 @@ export function mensajeErrorGenerarRuta(error: unknown): { titulo: string; mensa
   return { titulo: 'Error', mensaje: 'No se pudo generar la ruta. Intenta de nuevo.' }
 }
 
-export function nombreComprador(solicitud: SolicitudVendedor): string {
-  const p = solicitud.profiles
-  if (!p) return 'Comprador'
-  return `${p.nombre} ${p.apellido}`.trim() || p.username
-}
-
-export function resumenSolicitud(solicitud: SolicitudVendedor): string {
-  const pub = solicitud.publicaciones
-  return `${solicitud.cantidad_reservada} ${pub.unidad_medida} de ${pub.titulo}`
-}
-
 /**
  * Categoría que representa al punto en el mapa: la filtrada si hay filtro,
  * si no la de su primera publicación. `otras` = materiales distintos adicionales.
@@ -282,6 +272,66 @@ export function unidadDeCategoria(puntos: PuntoVendedorMapa[], categoria_id: str
 /** Redondeo a 2 decimales para cantidades (kg, litros) */
 export function redondearCantidad(valor: number): number {
   return Math.round(valor * 100) / 100
+}
+
+/** Nombre visible de un perfil (nombre + apellido, o username si están vacíos) */
+export function nombrePerfil(
+  p: { nombre: string; apellido: string; username: string } | null | undefined,
+  porDefecto = 'Usuario'
+): string {
+  if (!p) return porDefecto
+  return `${p.nombre ?? ''} ${p.apellido ?? ''}`.trim() || p.username
+}
+
+/** Hora si es de hoy, si no fecha corta (es-BO) */
+export function fechaMensaje(iso: string): string {
+  const fecha = new Date(iso)
+  const hoy = new Date()
+  if (fecha.toDateString() === hoy.toDateString()) {
+    return fecha.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })
+  }
+  return fecha.toLocaleDateString('es-BO', { day: 'numeric', month: 'short' })
+}
+
+/**
+ * Texto de un mensaje automático según quién lo lee
+ */
+export function textoMensajeReserva(
+  m: MensajeReserva,
+  c: ConversacionReserva,
+  soyVendedor: boolean
+): string {
+  const vendedor = nombrePerfil(c.publicaciones.vendedor, 'El vendedor')
+  const comprador = nombrePerfil(c.comprador, 'El comprador')
+  const unidad = c.publicaciones.unidad_medida
+  const material = `${m.contenido.cantidad ?? c.cantidad_reservada} ${unidad} de ${c.publicaciones.titulo}`
+
+  switch (m.tipo) {
+    case 'horarios_enviados':
+      return soyVendedor
+        ? `${comprador} quiere recoger ${material}. Te envió sus horarios disponibles:`
+        : `Enviaste tus horarios disponibles a ${vendedor} para recoger ${material}.`
+    case 'horario_aceptado':
+      return soyVendedor
+        ? `Aceptaste el horario ${m.contenido.franja ?? ''}.`
+        : `${vendedor} aceptó el horario ${m.contenido.franja ?? ''}.`
+    case 'horario_rechazado':
+      return soyVendedor
+        ? 'No podías en esos horarios. La solicitud se canceló y el stock volvió a tu publicación.'
+        : `${vendedor} no puede en tus horarios. La parada se canceló; puedes buscar otro vendedor en el mapa.`
+    case 'reserva_cancelada':
+      return m.contenido.estado === 'expirado'
+        ? 'La reserva expiró y el stock volvió a la publicación.'
+        : 'La reserva fue cancelada y el stock volvió a la publicación.'
+    case 'ruta_iniciada':
+      return soyVendedor
+        ? `${comprador} inició la ruta y va en camino. Ten el material listo para pesarlo juntos.`
+        : 'Iniciaste la ruta. El vendedor ya sabe que vas en camino.'
+    case 'entrega_completada':
+      return `Entrega registrada: ${m.contenido.cantidad_real ?? c.cantidad_reservada} ${unidad}.`
+    default:
+      return ''
+  }
 }
 
 /** Índice = dia_semana (1=Lunes ... 7=Domingo) */

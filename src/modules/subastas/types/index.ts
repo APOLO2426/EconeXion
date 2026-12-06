@@ -70,6 +70,18 @@ export interface Puja {
   created_at: string
 }
 
+/** Comprador que ya pujó en una subasta, agregado por persona (vista en vivo) */
+export interface ParticipanteSubasta {
+  comprador_id: string
+  username: string
+  nombre: string
+  apellido: string
+  foto_perfil: string | null
+  total_pujas: number
+  ultimo_monto: number
+  ultima_puja_at: string
+}
+
 export interface SubastaPreinscripcion {
   id: string
   publicacion_id: string

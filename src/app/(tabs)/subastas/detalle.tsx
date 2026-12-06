@@ -1,7 +1,6 @@
 import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
-import { BotonPuja } from "@/modules/subastas/_components/BotonPuja";
 import { PreinscripcionBanner } from "@/modules/subastas/_components/PreinscripcionBanner";
-import { TimerBanner } from "@/modules/subastas/_components/TimerBanner";
+import { SubastaEnVivo } from "@/modules/subastas/_components/vivo/SubastaEnVivo";
 import { useSubastaDetalle } from "@/modules/subastas/hooks/useSubastaDetalle";
 import {
     calcularEstadoSubasta,
@@ -28,6 +27,7 @@ export default function DetalleSubastaScreen() {
     const {
         subasta,
         mejorPuja,
+        participantes,
         preinscrito,
         pujar,
         cerrar,
@@ -40,6 +40,7 @@ export default function DetalleSubastaScreen() {
     const esRolVendedor = profile?.rol_activo === "vendedor";
     const estadoCalculado = pub ? calcularEstadoSubasta(pub) : null;
     const mensajeEstado = pub ? obtenerMensajeEstado(pub) : null;
+    const enVivo = estadoCalculado === "en_curso";
 
     if (subasta.isLoading) {
         return (
@@ -74,6 +75,32 @@ export default function DetalleSubastaScreen() {
         });
     };
 
+    // Subasta en curso: pantalla en vivo con vistas "En vivo" / "Producto"
+    if (enVivo && pub.fecha_cierre_subasta) {
+        return (
+            <SubastaEnVivo
+                subasta={{
+                    ...pub,
+                    fecha_cierre_subasta: pub.fecha_cierre_subasta,
+                }}
+                participantes={participantes.data ?? []}
+                participantesListos={participantes.isFetched}
+                mejorPuja={mejorPuja.data ?? null}
+                miId={profile?.id}
+                motivoNoPuja={
+                    esAutorSubasta
+                        ? "Eres el subastador. Mira las pujas en vivo."
+                        : esRolVendedor
+                          ? "Cambia a modo Comprador en tu perfil para pujar."
+                          : undefined
+                }
+                pujando={pujar.isPending}
+                onPujar={handlePujar}
+                onExpire={handleCerrar}
+            />
+        );
+    }
+
     return (
         <SafeAreaView style={styles.safe}>
             <Stack.Screen options={{ headerShown: false }} />
@@ -106,15 +133,6 @@ export default function DetalleSubastaScreen() {
                 )}
 
                 <View style={styles.content}>
-                    {/* Timer si está en curso */}
-                    {estadoCalculado === "en_curso" &&
-                        pub.fecha_cierre_subasta && (
-                            <TimerBanner
-                                fechaCierre={pub.fecha_cierre_subasta}
-                                onExpire={handleCerrar}
-                            />
-                        )}
-
                     {/* Pre-inscripción si está programada */}
                     {estadoCalculado === "disponible" &&
                         pub.fecha_cierre_subasta &&
@@ -225,21 +243,6 @@ export default function DetalleSubastaScreen() {
                     )}
                 </View>
             </ScrollView>
-
-            {/* Botón de puja fijo al fondo */}
-            {estadoCalculado === "en_curso" &&
-                !esAutorSubasta &&
-                !esRolVendedor && (
-                    <View style={styles.footer}>
-                        <BotonPuja
-                            montoActual={mejorPuja.data ?? null}
-                            precioBase={pub.precio}
-                            loading={pujar.isPending}
-                            disabled={pujar.isPending}
-                            onPujar={handlePujar}
-                        />
-                    </View>
-                )}
         </SafeAreaView>
     );
 }
@@ -278,7 +281,7 @@ const styles = StyleSheet.create({
     },
     backBtn: { padding: 4 },
     headerTitle: { flex: 1, fontSize: 17, fontWeight: "700", color: "#fff" },
-    scroll: { paddingBottom: 120 },
+    scroll: { paddingBottom: 32 },
     imagen: { width: "100%", height: 240 },
     imagenPlaceholder: {
         backgroundColor: "#f1f5f9",
@@ -331,15 +334,4 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
     },
     ganadorHint: { fontSize: 12, color: "#55d23c", marginTop: 4 },
-    footer: {
-        position: "absolute",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        backgroundColor: "#fff",
-        padding: 16,
-        borderTopWidth: 1,
-        borderTopColor: "#f1f5f9",
-        elevation: 8,
-    },
 });

@@ -1,16 +1,19 @@
 import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
-import { CarritoBadge } from "@/modules/rutas/_components/CarritoBadge";
+import {
+    ALTO_CARRITO_BADGE,
+    CarritoBadge,
+} from "@/modules/rutas/_components/CarritoBadge";
 import { FiltroMaterialModal } from "@/modules/rutas/_components/FiltroMaterialModal";
 import { LimitePlanBanner } from "@/modules/rutas/_components/LimitePlanBanner";
 import { NecesidadBanner } from "@/modules/rutas/_components/NecesidadBanner";
 import { PuntoMarker } from "@/modules/rutas/_components/PuntoMarker";
 import { PuntoPanel } from "@/modules/rutas/_components/PuntoPanel";
 import { useCarrito } from "@/modules/rutas/hooks/useCarrito";
+import { useConversaciones } from "@/modules/rutas/hooks/useConversaciones";
 import { useGenerarRuta } from "@/modules/rutas/hooks/useGenerarRuta";
 import { useHorariosComprador } from "@/modules/rutas/hooks/useHorariosComprador";
 import { useRutaActiva } from "@/modules/rutas/hooks/useRutaActiva";
 import { useRutas } from "@/modules/rutas/hooks/useRutas";
-import { useSolicitudesVendedor } from "@/modules/rutas/hooks/useSolicitudesVendedor";
 import { useSuscripcionPlan } from "@/modules/rutas/hooks/useSuscripcionPlan";
 import { service_rutas_getCategorias } from "@/modules/rutas/services/service_rutas_getCategorias";
 import type {
@@ -28,6 +31,7 @@ import {
     MAPA_ZOOM_CIUDAD,
     MAPA_ZOOM_PAIS,
 } from "@/modules/rutas/utils/mapa.config";
+import { CODIGO_PLAN_FREE } from "@/modules/rutas/utils/planes.utils";
 import {
     cantidadEnCarrito,
     categoriaPrincipalPunto,
@@ -42,6 +46,7 @@ import * as Location from "expo-location";
 import { router } from "expo-router";
 import {
     CalendarClock,
+    Crown,
     Filter,
     Inbox,
     List,
@@ -78,12 +83,14 @@ export default function RutasMapaScreen() {
     const carrito = useCarrito();
     const plan = useSuscripcionPlan(profile?.id ?? "");
     const generarRuta = useGenerarRuta(profile?.id ?? "");
-    // Comprador: sus franjas horarias y su ruta en curso. Vendedor: solicitudes por responder.
+    // Comprador: sus franjas horarias y su ruta en curso
     const compradorId = esVendedor ? "" : (profile?.id ?? "");
     const horarios = useHorariosComprador(compradorId);
     const { query: rutaActiva } = useRutaActiva(compradorId);
-    const solicitudes = useSolicitudesVendedor(profile?.id ?? "", esVendedor);
-    const totalSolicitudes = solicitudes.query.data?.length ?? 0;
+    // Bandeja de mensajes (ambos roles): horarios por responder o mensajes no leídos
+    const { pendientes: mensajesPendientes } = useConversaciones(
+        profile?.id ?? "",
+    );
     const tieneRutaActiva = !esVendedor && !!rutaActiva.data?.ruta;
 
     const { data: categorias } = useQuery({
@@ -170,6 +177,13 @@ export default function RutasMapaScreen() {
             Alert.alert(
                 "Límite alcanzado",
                 "Has alcanzado el límite de rutas semanales de tu plan.",
+                [
+                    { text: "Entendido", style: "cancel" },
+                    {
+                        text: "Ver planes",
+                        onPress: () => router.push("/rutas/planes" as never),
+                    },
+                ],
             );
             return;
         }
@@ -209,6 +223,8 @@ export default function RutasMapaScreen() {
     };
 
     const ubicacionEnBolivia = ubicacion ? estaEnBolivia(ubicacion) : false;
+    // Mismo criterio que CarritoBadge (no se muestra con el carrito vacío)
+    const mostrarCarritoBadge = !esVendedor && carrito.items.length > 0;
 
     return (
         <View style={styles.container}>
@@ -233,24 +249,22 @@ export default function RutasMapaScreen() {
                         >
                             <Filter size={18} color="#fff" />
                         </TouchableOpacity>
-                        {esVendedor && (
-                            <TouchableOpacity
-                                style={styles.iconBtn}
-                                onPress={() =>
-                                    router.push("/rutas/solicitudes" as never)
-                                }
-                                accessibilityLabel="Solicitudes de recolección"
-                            >
-                                <Inbox size={18} color="#fff" />
-                                {totalSolicitudes > 0 && (
-                                    <View style={styles.badge}>
-                                        <Text style={styles.badgeText}>
-                                            {totalSolicitudes}
-                                        </Text>
-                                    </View>
-                                )}
-                            </TouchableOpacity>
-                        )}
+                        <TouchableOpacity
+                            style={styles.iconBtn}
+                            onPress={() =>
+                                router.push("/rutas/bandeja" as never)
+                            }
+                            accessibilityLabel="Mensajes"
+                        >
+                            <Inbox size={18} color="#fff" />
+                            {mensajesPendientes > 0 && (
+                                <View style={styles.badge}>
+                                    <Text style={styles.badgeText}>
+                                        {mensajesPendientes}
+                                    </Text>
+                                </View>
+                            )}
+                        </TouchableOpacity>
                         {esVendedor && (
                             <TouchableOpacity
                                 style={styles.iconBtn}
@@ -270,6 +284,17 @@ export default function RutasMapaScreen() {
                                 accessibilityLabel="Mis horarios"
                             >
                                 <CalendarClock size={18} color="#fff" />
+                            </TouchableOpacity>
+                        )}
+                        {!esVendedor && (
+                            <TouchableOpacity
+                                style={styles.iconBtn}
+                                onPress={() =>
+                                    router.push("/rutas/planes" as never)
+                                }
+                                accessibilityLabel="Planes"
+                            >
+                                <Crown size={18} color="#fff" />
                             </TouchableOpacity>
                         )}
                         <TouchableOpacity
@@ -311,8 +336,12 @@ export default function RutasMapaScreen() {
             {!esVendedor && limiteBloqueado && (
                 <LimitePlanBanner
                     tipo="puntos"
-                    planNombre={plan.plan?.nombre ?? "Free"}
-                    onMejorar={() => setLimiteBloqueado(false)}
+                    planNombre={plan.plan?.nombre ?? "Gratis"}
+                    planCodigo={plan.plan?.codigo ?? CODIGO_PLAN_FREE}
+                    onMejorar={() => {
+                        setLimiteBloqueado(false);
+                        router.push("/rutas/planes" as never);
+                    }}
                 />
             )}
 
@@ -388,7 +417,15 @@ export default function RutasMapaScreen() {
                         style={styles.panelOverlay}
                         onPress={() => setPuntoSeleccionado(null)}
                     />
-                    <View style={styles.panelContainer}>
+                    <View
+                        style={[
+                            styles.panelContainer,
+                            // Con la barra "Generar ruta" visible, el panel se apoya encima de ella
+                            mostrarCarritoBadge && {
+                                paddingBottom: ALTO_CARRITO_BADGE + 12,
+                            },
+                        ]}
+                    >
                         <PuntoPanel
                             // Remonta al cambiar de punto o de necesidad para recalcular la cantidad sugerida
                             key={`${puntoSeleccionado.id}-${categoriaFiltro ?? "todos"}-${restanteNecesidad ?? "x"}`}

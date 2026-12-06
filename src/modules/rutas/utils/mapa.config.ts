@@ -18,6 +18,21 @@ export const MAPA_MIN_ZOOM = 5;
 export const MAPA_ZOOM_PAIS = 5;
 export const MAPA_ZOOM_CIUDAD = 13;
 
+/**
+ * Caja [oeste, sur, este, norte] que contiene todas las coordenadas [lng, lat]
+ */
+export function calcularBounds(coords: LngLat[]): LngLatBounds | null {
+    if (coords.length === 0) return null;
+    const lngs = coords.map((c) => c[0]);
+    const lats = coords.map((c) => c[1]);
+    return [
+        Math.min(...lngs),
+        Math.min(...lats),
+        Math.max(...lngs),
+        Math.max(...lats),
+    ];
+}
+
 export function estaEnBolivia(coordenada: Coordenada): boolean {
     const [oeste, sur, este, norte] = BOLIVIA_BOUNDS;
     return (

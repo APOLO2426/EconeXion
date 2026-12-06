@@ -96,7 +96,8 @@ Las subastas solo pueden **iniciar** dentro de dos franjas fijas diarias (hora B
 
 - **RNF-01.** El temporizador debe actualizarse en tiempo real en la pantalla del comprador (cada segundo).
 - **RNF-02.** El incremento de puja es exactamente 0.50 Bs — no hay campo de texto libre para el monto.
-- **RNF-03.** Solo se muestra el monto de la mejor puja actual; no se muestran identidades ni historial de pujas a los participantes.
+- **RNF-03.** En la vista en vivo se muestra a cada postor solo con foto (o iniciales), `@username` y su número de pujas. No se muestran nombre completo, celular ni el historial detallado de montos.
+- **RNF-07.** WHEN una subasta está `en_curso` THE SYSTEM SHALL mostrar una vista en vivo tipo radar: el subastador al centro y los postores que ya pujaron alrededor (máx. 8 visibles + burbuja "+N"), resaltando al líder. Cada nueva puja de un postor SHALL mostrar una animación "+1" sobre su avatar. La información del producto, la puja más alta y el botón de puja siguen visibles en la misma pantalla.
 - **RNF-04.** La hora de referencia para las franjas es Bolivia (GMT-4). El servidor (Supabase) usa UTC; la conversión se hace en el cliente.
 - **RNF-05.** Los textos de la interfaz deben estar en español.
 - **RNF-06.** La validación automática de fecha de vencimiento por imagen (AWS Lambda) queda como tarea pendiente. En esta versión el campo es manual: debe vencer al menos 1 mes después del inicio de la subasta.

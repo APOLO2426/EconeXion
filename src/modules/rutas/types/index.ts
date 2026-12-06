@@ -167,9 +167,47 @@ export interface NecesidadMaterial {
   cantidad: number
 }
 
-// Solicitud de recolección que recibe el vendedor (reserva de ruta pendiente de horario)
-export interface SolicitudVendedor {
+// "Chat" informativo comprador-vendedor por reserva (mensajes generados por la DB)
+export type TipoMensajeReserva =
+  | 'horarios_enviados'
+  | 'horario_aceptado'
+  | 'horario_rechazado'
+  | 'reserva_cancelada'
+  | 'ruta_iniciada'
+  | 'entrega_completada'
+
+export interface HorarioSnapshot {
   id: string
+  dia_semana: number
+  hora_inicio: string
+  hora_fin: string
+}
+
+export interface MensajeReserva {
+  id: string
+  reserva_id: string
+  tipo: TipoMensajeReserva
+  autor_id: string | null
+  contenido: {
+    horarios?: HorarioSnapshot[]
+    cantidad?: number
+    precio_sugerido?: number
+    franja?: string
+    cantidad_real?: number
+    estado?: string
+  }
+  created_at: string
+}
+
+interface PerfilChat {
+  id: string
+  nombre: string
+  apellido: string
+  username: string
+}
+
+export interface ConversacionReserva {
+  id: string // = reserva_id
   comprador_id: string
   estado: string
   cantidad_reservada: number
@@ -181,15 +219,27 @@ export interface SolicitudVendedor {
     titulo: string
     unidad_medida: string
     vendedor_id: string
-    puntos_vendedor: { alias: string | null; zona_referencia: string | null } | null
+    categorias: { nombre: string } | null
+    vendedor: PerfilChat | null
   }
-  profiles: {
-    nombre: string
-    apellido: string
-    username: string
-    calificacion_comprador: number
-  } | null
+  comprador: PerfilChat | null
+  mensajes_reserva: MensajeReserva[]
 }
+
+// Plan de suscripción del comprador (tabla planes_suscripcion + plan_categorias_permitidas)
+// max_* en null = ilimitado
+export const planSuscripcionSchema = z.object({
+  id: z.string(),
+  codigo: z.string(),
+  nombre: z.string(),
+  precio_mensual_bs: z.coerce.number(),
+  max_puntos_por_ruta: z.number().int().nullable(),
+  max_rutas_por_semana: z.number().int().nullable(),
+  todas_categorias: z.boolean(),
+  categorias: z.array(z.object({ id: z.string(), nombre: z.string() })),
+})
+
+export type PlanSuscripcion = z.infer<typeof planSuscripcionSchema>
 
 export const UMBRAL_PROXIMIDAD_METROS = 200
 export const INTERVALO_GPS_MS = 5 * 60 * 1000 // 5 minutos

@@ -15,6 +15,7 @@ interface EstadoCoordinacionProps {
     cerrando: boolean;
     onIniciar: () => void;
     onCerrar: () => void;
+    onVerMensajes?: () => void;
 }
 
 /**
@@ -28,6 +29,7 @@ export function EstadoCoordinacion({
     cerrando,
     onIniciar,
     onCerrar,
+    onVerMensajes,
 }: EstadoCoordinacionProps) {
     if (vigentes === 0) {
         return (
@@ -49,7 +51,9 @@ export function EstadoCoordinacion({
                     {cerrando ? (
                         <ActivityIndicator color="#003246" />
                     ) : (
-                        <Text style={styles.btnSecundarioText}>Cerrar ruta</Text>
+                        <Text style={styles.btnSecundarioText}>
+                            Cerrar ruta
+                        </Text>
                     )}
                 </TouchableOpacity>
             </View>
@@ -67,8 +71,18 @@ export function EstadoCoordinacion({
                 </View>
                 <Text style={styles.texto}>
                     {confirmadas} de {vigentes} paradas con horario confirmado.
-                    Cada vendedor elige una de tus franjas horarias.
+                    Cada vendedor acepta o rechaza tus horarios en Mensajes.
                 </Text>
+                {onVerMensajes && (
+                    <TouchableOpacity
+                        style={[styles.btn, styles.btnSecundario]}
+                        onPress={onVerMensajes}
+                    >
+                        <Text style={styles.btnSecundarioText}>
+                            Ver mensajes
+                        </Text>
+                    </TouchableOpacity>
+                )}
             </View>
         );
     }

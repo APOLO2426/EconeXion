@@ -8,7 +8,9 @@ export default function RutasLayout() {
             <Stack.Screen name="publicar" />
             <Stack.Screen name="historial" />
             <Stack.Screen name="horarios" />
-            <Stack.Screen name="solicitudes" />
+            <Stack.Screen name="planes" />
+            <Stack.Screen name="bandeja" />
+            <Stack.Screen name="conversacion/[id]" />
         </Stack>
     );
 }

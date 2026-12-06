@@ -1,3 +1,4 @@
+import { AppLogo } from "@/components/shared/AppLogo";
 import { AuthButton } from "@/modules/autenticacion/_components/AuthButton";
 import { AuthInput } from "@/modules/autenticacion/_components/AuthInput";
 import { useSignIn } from "@/modules/autenticacion/hooks/useSignIn";
@@ -82,6 +83,7 @@ export default function LoginScreen() {
             >
                 {/* Header */}
                 <View style={styles.header}>
+                    <AppLogo size={88} badge />
                     <Text style={styles.logoText}>EconeXion</Text>
                     <Text style={styles.tagline}>Conectando el reciclaje</Text>
                 </View>
@@ -162,8 +164,8 @@ const styles = StyleSheet.create({
     flex: { flex: 1, backgroundColor: "#003246" },
     scroll: { flexGrow: 1 },
     header: {
-        paddingTop: 80,
-        paddingBottom: 40,
+        paddingTop: 64,
+        paddingBottom: 32,
         paddingHorizontal: 24,
         alignItems: "center",
     },
@@ -172,6 +174,7 @@ const styles = StyleSheet.create({
         fontWeight: "800",
         color: "#55d23c",
         letterSpacing: 1,
+        marginTop: 16,
     },
     tagline: { fontSize: 14, color: "#94c9d8", marginTop: 6 },
     card: {
