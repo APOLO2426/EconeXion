@@ -176,11 +176,109 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 - `onRefresh` de RefreshControl envuelto en `() => { refetch() }` para satisfacer tipo `() => void`
 - `punto_vendedor_id` hardcoded a `'placeholder'` en crear.tsx — pendiente módulo de puntos
 
+## MÓDULO RUTAS — CAPA DE DATOS COMPLETADA
+
+**Tipos** (`src/app/rutas/types/index.ts`):
+
+- `Coordenada`, `PuntoVendedorMapa`, `PublicacionRuta`, `ItemCarrito`, `RutaSugerida`, `RutaCalculada`, `Ruta`, `RutaParada`, `ReservaRuta`, `HorarioComprador`
+- Schema Zod `crearPublicacionRutaSchema` + tipo inferido `CrearPublicacionRutaForm`
+- Constantes: `UMBRAL_PROXIMIDAD_METROS = 200`, `INTERVALO_GPS_MS = 5 min`
+
+**Utils** (`src/app/rutas/utils/rutas.utils.ts`):
+
+- `haversineMetros` → distancia Haversine en metros
+- `greedyOrdenar` → Nearest-Neighbor TSP desde origen
+- `generarCombinaciones` → 3 estrategias (distancia/cantidad/precio), deduplicadas
+- `scoreVisibilidad`, `estaCerca`, `decodificarPolyline` (Google Encoded → [lon,lat][])
+- `diaSemanaHoy`, `diasHastaLunes`, `extraerMinutosInicio`
+
+**Servicios** (`src/app/rutas/services/`):
+
+- `service_rutas_calcularPolyline` → OSRM demo, sin supabase
+- `service_rutas_getPuntosVendedor(categoria_id?)` → join profiles + publicaciones, filtra activos
+- `service_rutas_getCategorias` → tipo_venta=ruta
+- `service_rutas_getSuscripcionActiva(comprador_id)` → join planes_suscripcion, retorna null si no hay
+- `service_rutas_getRutasSemanales(comprador_id)` → count desde lunes 00:00
+- `service_rutas_getHorariosComprador(comprador_id)` → horarios activos ordenados
+- `service_rutas_generarRuta(comprador_id, origen, carrito)` → greedy + OSRM + RPC `fn_crear_ruta_completa`
+- `service_rutas_getRutaActiva(comprador_id)` → ruta activa + paradas con joins
+- `service_rutas_confirmarHorario` / `service_rutas_rechazarHorario` → actualiza estado reserva
+- `service_rutas_completarParada` / `service_rutas_completarRuta` → marca parada y/o ruta completada
+- `service_rutas_publicarMaterial(params)` → inserta publicación tipo_venta=ruta
+- `service_rutas_uploadImagen(vendedor_id, localUri)` → bucket publicaciones-imagenes, retorna publicUrl
+
+**Imports:** todos los servicios usan `../../../../utils/supabase` (4 niveles desde services/)
+
+## MÓDULO RUTAS — HOOKS Y COMPONENTES COMPLETADOS
+
+**Hooks** (`src/app/rutas/hooks/`):
+
+- `usePuntosVendedor(categoria_id?)` → query con staleTime 30s + refetchInterval 30s
+- `useSuscripcionPlan(comprador_id)` → orquesta suscripción activa + count rutas semanales; expone `puedeAgregarPunto`, `puedeGenerarRuta`, `maxPuntos`, `maxRutas`, `rutasUsadas`
+- `useCarrito` → store Zustand (sin persist): `agregar`, `remover`, `actualizarCantidad`, `limpiar`, `total_puntos`
+- `useGenerarRuta(comprador_id)` → mutation; invalida queries `activa` + `semanales` onSuccess
+- `useRutaActiva(comprador_id)` → query refetchInterval 10s + mutations: `confirmarHorario`, `rechazarHorario`, `completarParada`, `completarRuta`
+- `useRutas` → orquestador: lee `profile` del auth.store, gestiona `categoriaFiltro`, reexporta todos los hooks anteriores
+
+**Componentes** (`src/app/rutas/_components/`):
+
+- `PuntoMarker` → marcador mapa; tamaño (28/36/44) y color según `scoreVisibilidad`; badge verde si en carrito
+- `PuntoPanel` → bottom panel al tocar marcador; muestra info vendedor, publicación (imagen/precio/cantidad) y botón Agregar/Remover/Bloqueado
+- `CarritoBadge` → FAB flotante `bottom:24`; contador `total/maxPuntos` + botón "Generar ruta"; se oculta si `total===0`
+- `LimitePlanBanner` → banner amarillo con `Lock` icon; tipo `'puntos'|'rutas'`; calcula días hasta lunes; botón "Mejorar" opcional
+- `FlowHorarios` → bottom sheet Modal; prioriza horarios de hoy; botón "No puedo"
+- `ParadaCard` → tarjeta parada con badge de estado, dirección (oculta hasta `en_ruta`), franja horaria, botón "Marcar entregado" solo para siguiente parada
+
+## MÓDULO RUTAS — PANTALLAS COMPLETADAS
+
+**Rutas (Expo Router Stack sin header):**
+
+- `src/app/rutas/_layout.tsx` → Stack: index / ruta-activa / publicar / historial
+- `src/app/rutas/index.tsx` → Mapa principal; marcadores de vendedores (tamaño/color por score visibilidad); panel inferior al tocar marcador; carrito flotante; modal filtros de categoría; banner límite de plan
+- `src/app/rutas/ruta-activa.tsx` → Mapa mini con polyline + marcadores de paradas numerados; lista de paradas con ParadaCard; modal confirmación de entrega con cantidad real; seguimiento GPS cada 5 min; FlowHorarios para coordinación
+- `src/app/rutas/publicar.tsx` → Formulario react-hook-form + zodResolver; ImagePicker; selector de categoría (chips horizontal); selector de unidad de medida; campos cantidad y precio; reutiliza AuthInput y AuthButton
+- `src/app/rutas/historial.tsx` → FlatList de rutas con filtro de estado (todas/activa/completada/cancelada); RutaCard con métricas (km, min, paradas completadas); botón "Continuar ruta" si estado=activa; EstadoBadge
+
+**MapLibre v11.5.2 — API real (NO la del prompt original):**
+
+- `import { Camera, Map, Marker, GeoJSONSource, Layer } from '@maplibre/maplibre-react-native'` (NO default export)
+- `Map` props: `mapStyle` (no `styleURL`), `compass`, `logo`, `attribution`, `dragPan`, `touchZoom`
+- `Camera` props: `center: [lng, lat]`, `zoom`
+- `Marker` props: `lngLat: [lng, lat]`, `id`, `onPress`
+- `GeoJSONSource` → `data` (GeoJSON Feature/FeatureCollection); children: `Layer`
+- `Layer` props: `type`, `paint`, `layout`
+
+**Notas de implementación:**
+
+- `decodificarPolyline` y `estaCerca` están en `./utils/rutas.utils` (no en `./types`)
+- `historial.tsx` incluye servicio inline `getRutasHistorial` (no había servicio previo)
+- Error TS preexistente en `service_rutas_getPuntosVendedor.ts` (cast de tipos) — no tocar
+
 ## Pendiente
 
 - Generar tipos TypeScript desde DB (`bunx supabase gen types typescript`)
 - Crear bucket `publicaciones-imagenes` en Supabase Storage con RLS
 - Crear bucket `avatars` en Supabase Storage con RLS
 - Crear rutas `/(tabs)` para navegación principal (login redirige con `as any` temporalmente)
-- Reemplazar `punto_vendedor_id = 'placeholder'` en crear.tsx con selector real del módulo de puntos
+- Reemplazar `punto_vendedor_id = 'placeholder'` en publicar.tsx con selector real del módulo de puntos
 - 1 error TS preexistente del template base (`app-tabs.web.tsx`) — no tocar
+- 1 error TS preexistente en `service_rutas_getPuntosVendedor.ts` (cast incompleto) — no tocar
+- Crear función RPC `fn_crear_ruta_completa` en Supabase ✅ (migración 019)
+
+## SPEC RUTAS — DB AJUSTADA (migración 018)
+
+- `profiles.total_rechazos int DEFAULT 0` → score visibilidad = `calificacion_vendedor - (total_rechazos * 0.1)`
+- `estado_reserva` enum + `'pendiente_horario'` (entre reservado y confirmación de horario)
+- `puntos_vendedor.zona_referencia text` → descripción aproximada pública (dirección real oculta hasta confirmar reserva)
+- `reservas.rechazado_por_vendedor boolean DEFAULT false` → trigger `trg_handle_rechazo_vendedor` incrementa `total_rechazos` al vendedor cuando cancela
+
+## SPEC RUTAS — DECISIONES CLAVE
+
+- Rutas sugeridas: hasta 3 combinaciones de vendedores que cubran material+cantidad pedida, ordenadas por distancia (greedy desde ubicación actual)
+- API enrutamiento: OSRM demo (`router.project-osrm.org`) para hackathon — reemplazable
+- Carrito temporal → transacción atómica al generar ruta (evita sobreventa)
+- Alerta proximidad: ≤200m → push al vendedor "comprador cerca"
+- Seguimiento GPS: cada 5 minutos (`expo-location`)
+- Flow coordinación horarios: notificación con opciones Confirmar/No puedo → reordena paradas por horario confirmado
+- Una sola ruta activa por comprador; persiste al cerrar app
+- Límites de plan con feedback visual (días para renovar / invitar a mejorar)
