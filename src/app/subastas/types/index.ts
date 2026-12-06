@@ -1,0 +1,88 @@
+import { z } from 'zod'
+
+export type EstadoPublicacion =
+  | 'disponible'
+  | 'reservado_parcial'
+  | 'agotado'
+  | 'finalizado'
+  | 'expirado'
+  | 'en_curso'
+  | 'completado'
+
+export type UnidadMedida = 'kg' | 'unidades' | 'litros' | 'cajas'
+export type FranjaHoraria = 'manana' | 'noche'
+
+export interface Categoria {
+  id: string
+  nombre: string
+  tipo_venta: 'subasta' | 'ruta'
+  descripcion: string | null
+  icono_url: string | null
+}
+
+export interface Publicacion {
+  id: string
+  vendedor_id: string
+  punto_vendedor_id: string
+  categoria_id: string
+  tipo_venta: 'subasta' | 'ruta'
+  titulo: string
+  descripcion: string | null
+  imagenes: string[]
+  unidad_medida: UnidadMedida
+  cantidad_total: number
+  cantidad_disponible: number
+  precio: number
+  fecha_vencimiento: string | null
+  fecha_cierre_subasta: string | null
+  estado: EstadoPublicacion
+  created_at: string
+  // joins opcionales
+  categorias?: Categoria
+  profiles?: {
+    id: string
+    nombre: string
+    apellido: string
+    celular: string
+    username: string
+    foto_perfil: string | null
+  }
+}
+
+export interface Puja {
+  id: string
+  publicacion_id: string
+  comprador_id: string
+  monto_ofertado: number
+  es_ganadora: boolean
+  created_at: string
+}
+
+export interface SubastaPreinscripcion {
+  id: string
+  publicacion_id: string
+  comprador_id: string
+  created_at: string
+}
+
+// Schema de creación de subasta
+export const crearSubastaSchema = z.object({
+  titulo: z.string().min(3, 'Mínimo 3 caracteres'),
+  descripcion: z.string().optional(),
+  categoria_id: z.string().min(1, 'Selecciona una categoría'),
+  unidad_medida: z.enum(['kg', 'unidades', 'litros', 'cajas'], {
+    error: 'Selecciona una unidad',
+  }),
+  cantidad_total: z
+    .string()
+    .min(1, 'Ingresa la cantidad')
+    .refine((v) => !isNaN(Number(v)) && Number(v) > 0, 'Debe ser mayor a 0'),
+  precio: z
+    .string()
+    .min(1, 'Ingresa el precio base')
+    .refine((v) => !isNaN(Number(v)) && Number(v) >= 0, 'Debe ser un valor válido'),
+  franja: z.enum(['manana', 'noche'], { error: 'Selecciona una franja' }),
+  fecha_vencimiento: z.string().min(1, 'La fecha de vencimiento es obligatoria'),
+})
+
+export type CrearSubastaForm = z.infer<typeof crearSubastaSchema>

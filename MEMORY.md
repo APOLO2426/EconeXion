@@ -4,52 +4,147 @@ Esta sera tu memoria entre sesiones, con un maximo de ~50 lineas: resume o modif
 
 ## ESTADO ACTUAL
 
-- Proyecto Expo SDK 58 / React Native 0.88.1 con Bun como package manager
-- Estructura base del proyecto creada (src/app, components, hooks, constants)
-- app.json configurado con permisos nativos para todos los módulos nativos
+- Expo SDK 58 / React Native 0.88.1 / Bun como package manager
+- app.json con permisos nativos configurados (cámara, galería, ubicación, notificaciones)
+- Base de datos Supabase completa: 10 migraciones, 13 tablas, RLS activo en todas
 
 ## Decisiones
 
-- **Package manager:** Bun (`bunx` en lugar de `npx`). Se eliminó `package-lock.json` sobrante.
-- **Iconos:** Se usa `lucide` (no @expo/vector-icons)
-- **Tipado:** Zod es la fuente de verdad de interfaces
-- **Estado servidor:** TanStack Query
-- **Estado global:** Zustand
-- **Validación de formularios:** react-hook-form + @hookform/resolvers + zod
+- **Package manager:** Bun (`bunx`). Sin package-lock.json.
+- **Iconos:** lucide | **Tipado:** Zod | **Estado servidor:** TanStack Query | **Global:** Zustand | **Forms:** react-hook-form + zod
 
 ## CONFIGURACIÓN NATIVA (app.json)
 
-Plugins registrados con permisos configurados en español (Bolivia):
-
-- `expo-camera` → cámara + micrófono
-- `expo-image-picker` → galería + cámara
-- `expo-location` → ubicación cuando en uso + siempre (para entregas)
-- `expo-notifications` → icono `./assets/images/icon.png`, color `#208AEF`
+- `expo-camera`, `expo-image-picker`, `expo-location`, `expo-notifications` → permisos en español
 - `expo-secure-store`, `@maplibre/maplibre-react-native`, `expo-image` → ya configurados
 
 ## LIBRERÍAS CLAVE
 
 - `@maplibre/maplibre-react-native` ^11.5.2 → mapas
-- `@supabase/supabase-js` ^2.120.0 → backend (vars en .env: EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_KEY)
-- `react-native-mmkv` ^4.3.2 → storage rápido (requiere dev build, no funciona en Expo Go)
+- `@supabase/supabase-js` ^2.120.0 → backend (.env: EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_KEY)
+- `react-native-mmkv` ^4.3.2 → storage rápido (requiere dev build)
 - `react-native-reanimated` 4.7.1 + `react-native-worklets` 0.13.0 → animaciones
-- `expo-glass-effect`, `@expo/ui` → componentes UI nativos
+
+## BASE DE DATOS
+
+13 tablas + `subasta_preinscripciones` (14 total): `profiles`, `puntos_vendedor`, `horarios_comprador`, `planes_suscripcion`, `categorias`, `plan_categorias_permitidas`, `suscripciones_comprador`, `publicaciones`, `pujas`, `rutas`, `reservas`, `ruta_paradas`, `calificaciones`, `subasta_preinscripciones`
+
+**Enums:** `rol_usuario`, `estado_suscripcion`, `tipo_venta_pub`, `estado_publicacion` (disponible, reservado_parcial, agotado, finalizado, expirado, **en_curso**, **completado**), `origen_reserva_tipo`, `estado_reserva`, `estado_ruta`, `rol_calificacion`, `unidad_medida_tipo`
+
+**Triggers clave:** auto-create profile on signup · validar tipo_venta vs categoría · validar puja solo en subastas · agotado cuando cantidad=0 · gestión atómica de stock · validar calificación solo en completadas · recalcular promedio calificaciones
+
+**Funciones de simulación (llamar desde cliente):** `fn_expirar_suscripciones()` · `fn_expirar_subastas()`
+
+**Datos semilla:** 3 planes (free/plan_50/plan_90) · 6 categorías (Cartón/Plástico/Aceite/Aluminio/Vidrio=ruta; Alimentos=subasta)
+
+**Notas de diseño:**
+
+- `reservas.ruta_id` nullable: NULL=carrito, se llena al "Iniciar Ruta"
+- `codigo_entrega` (PIN 6 dígitos) solo en `subasta_ganada`, generado al confirmar pago QR
+- `profiles.saldo_disponible` + `saldo_retenido` = wallet virtual de subastas
+- `profiles.id` = `auth.users.id` directamente (NO hay columna user_id separada). FK: `profiles.id → auth.users.id ON DELETE CASCADE`
+- `profiles.rol_activo`: cambio entre 'vendedor'/'comprador' tipo Airbnb
+- `publicaciones.imagenes text[]` = paths en Supabase Storage bucket `publicaciones-imagenes`
+- RLS usa `(select auth.uid()) = id/vendedor_id/comprador_id` directamente, sin subquery a profiles
+- PKs con `uuid_generate_v7()` pure-SQL (time-ordered). profiles.id sin default (lo provee el trigger desde auth.users)
 
 ## IMPORTANTE
 
-- CNG activo: NO tocar/crear carpetas `ios/` o `android/` manualmente
-- Todas las librerías con código nativo requieren **development build** (no Expo Go)
-- `expo-doctor` pasa 20/20 checks tras eliminar package-lock.json duplicado
-- iOS icon corregido: era `./assets/expo.icon` (carpeta), ahora `./assets/images/icon.png`
+- CNG activo: NO tocar ios/ ni android/ manualmente
+- Dev build requerido (librerías con código nativo)
+- expo-doctor 20/20 ✓
 
-## BRANDING EconeXion
+## BRANDING
 
-- Color primario: `#208AEF`
-- Splash background: `#208AEF`
-- Android adaptive icon background: `#E6F4FE`
+- Color primario: `#208AEF` | Splash bg: `#208AEF` | Android icon bg: `#E6F4FE`
+
+## MÓDULO AUTENTICACIÓN — COMPLETADO
+
+**Rutas (Expo Router Stack sin header):**
+
+- `src/app/autenticacion/_layout.tsx` → Stack con login / register / verify-email
+- `src/app/autenticacion/login.tsx`
+- `src/app/autenticacion/register.tsx`
+- `src/app/autenticacion/verify-email.tsx`
+
+**Servicios** (`src/app/autenticacion/services/`):
+
+- `service_auth_signIn`, `service_auth_signUp`, `service_auth_signOut`, `service_auth_resendVerification`
+- `service_profile_getById`, `service_profile_update`, `service_profile_checkUsername`, `service_profile_uploadAvatar`
+- Todos usan import relativo `../../../../utils/supabase` (4 niveles: services→autenticacion→app→src→raíz)
+
+**Hooks** (`src/app/autenticacion/hooks/`):
+
+- `useSignIn`, `useSignUp`, `useSignOut`, `useResendVerification` → TanStack Query mutations
+- `useProfile` → query + mutations (update, uploadAvatar, checkUsername)
+- `useAuth` → orquestador con `supabase.auth.onAuthStateChange` listener
+
+**Store** (`src/app/autenticacion/store/auth.store.ts`):
+
+- Zustand + persist con `expo-secure-store` (web fallback a localStorage)
+- Persiste solo `profile`; `isAuthenticated` se recalcula en runtime
+
+**Componentes** (`src/app/autenticacion/_components/`):
+
+- `AuthInput` — input con label, error, toggle password
+- `AuthButton` — variantes `primary` (#55d23c) y `ghost` (#0078aa)
+- `AvatarPicker` — círculo con iniciales o imagen + badge cámara
+- `RolBadge` — badge switch comprador/vendedor
+
+**Utils** (`src/app/autenticacion/utils/auth.utils.ts`):
+
+- `isEmailVerificationError`, `isInvalidCredentialsError`, `getInitials`
+
+**Types** (`src/app/autenticacion/types/index.ts`):
+
+- Interface `Profile` (refleja tabla DB) + schemas Zod: `loginSchema`, `registerSchema`, `ciSchema`
+
+**Supabase client** (`utils/supabase.ts`):
+
+- Reemplazado AsyncStorage por `expo-secure-store` adapter (web → localStorage)
+
+**Notas de diseño:**
+
+- Login redirige a `/(vendedor)` o `/(comprador)` según `profile.rol_activo`
+- Register → verify-email tras `signUp` exitoso
+- Username disponibilidad: debounce 500 ms con `service_profile_checkUsername`
+- `foto_perfil` se sube a bucket `avatars` después del registro (flujo post-trigger)
+- Paleta: fondo `#003246`, acción `#55d23c`, link `#0078aa`, blanco para tarjeta
+
+## MÓDULO SUBASTAS — CAPA DE DATOS COMPLETADA
+
+**Tipos** (`src/app/subastas/types/index.ts`):
+
+- `EstadoPublicacion`, `UnidadMedida`, `FranjaHoraria`, `Categoria`, `Publicacion`, `Puja`, `SubastaPreinscripcion`
+- Schema Zod `crearSubastaSchema` + tipo inferido `CrearSubastaForm`
+
+**Utils** (`src/app/subastas/utils/subastas.utils.ts`):
+
+- `INCREMENTO_PUJA = 0.5 Bs`
+- `calcularProximoInicio(franja)` → próximo inicio UTC según franja BOT
+- `calcularFechaCierre(fechaInicio)` → inicio + 10 min
+- `segundosRestantes`, `formatearTiempo` (MM:SS), `formatearFechaSubasta`, `fechaMaxVencimiento`, `esFechaVencimientoValida`, `textoFranja`, `subastaActiva`
+
+**Servicios** (`src/app/subastas/services/`):
+
+- `service_subastas_getCategorias` → categorías tipo_venta=subasta
+- `service_subastas_getActivas(categoria_id?)` → subastas disponible|en_curso con joins
+- `service_subastas_getById(id)` → publicación completa con vendedor
+- `service_subastas_getMejorPuja(publicacion_id)` → monto top puja o null
+- `service_subastas_pujar(publicacion_id, comprador_id, precio_base)` → auto-incremento +0.5 Bs
+- `service_subastas_crear(params)` → calcula inicio/cierre por franja, inserta publicación
+- `service_subastas_uploadImagen(vendedorId, localUri, slot)` → bucket publicaciones-imagenes
+- `service_subastas_getHistorialVendedor(vendedor_id, estado?, desde?, hasta?)`
+- `service_subastas_getHistorialComprador(comprador_id)` → deduplica por publicacion, agrega `gano`
+- `service_subastas_cerrar(publicacion_id, precio_base)` → marca ganador, crea reserva o expira
+- `service_subastas_preinscribir` / `cancelarPreinscripcion` / `checkPreinscripcion` → tabla subasta_preinscripciones
+- `service_subastas_activar()` → disponible→en_curso para subastas cuyo inicio llegó
+
+**Imports:** todos los servicios usan `../../../../utils/supabase` (4 niveles desde services/)
 
 ## Pendiente
 
-- Crear estructura de módulos en `src/app/` según specs
-- Integrar Supabase client
-- Definir specs en `/specs/`
+- Generar tipos TypeScript desde DB (`bunx supabase gen types typescript`)
+- Crear bucket `publicaciones-imagenes` en Supabase Storage con RLS
+- Crear bucket `avatars` en Supabase Storage con RLS
+- Crear rutas `/(vendedor)` y `/(comprador)` (referenciadas en login.tsx redirect)
