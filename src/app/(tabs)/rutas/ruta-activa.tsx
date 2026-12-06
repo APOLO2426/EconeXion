@@ -1,9 +1,9 @@
 import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
-import { FlowHorarios } from "@/modules/rutas/_components/FlowHorarios";
+import { EstadoCoordinacion } from "@/modules/rutas/_components/EstadoCoordinacion";
 import { ParadaCard } from "@/modules/rutas/_components/ParadaCard";
 import { useRutaActiva } from "@/modules/rutas/hooks/useRutaActiva";
-import { service_rutas_getHorariosComprador } from "@/modules/rutas/services/service_rutas_getHorariosComprador";
-import type { HorarioComprador, ReservaRuta } from "@/modules/rutas/types";
+import type { ReservaRuta } from "@/modules/rutas/types";
+import { MAPA_STYLE_URL } from "@/modules/rutas/utils/mapa.config";
 import {
     decodificarPolyline,
     estaCerca,
@@ -32,20 +32,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const OSM_STYLE = "https://demotiles.maplibre.org/style.json";
 const INTERVALO_GPS = 5 * 60 * 1000;
 
 export default function RutaActivaScreen() {
     const profile = useAuthStore((s) => s.profile);
-    const {
-        query,
-        confirmarHorario,
-        rechazarHorario,
-        completarParada,
-        completarRuta,
-    } = useRutaActiva(profile?.id ?? "");
+    const { query, completarParada, completarRuta, iniciarRuta, cancelarRuta } =
+        useRutaActiva(profile?.id ?? "");
 
-    const [horarios, setHorarios] = useState<HorarioComprador[]>([]);
     const [cantidadReal, setCantidadReal] = useState("");
     const [paradaCompletando, setParadaCompletando] = useState<string | null>(
         null,
@@ -55,12 +48,6 @@ export default function RutaActivaScreen() {
     const datos = query.data;
     const ruta = datos?.ruta;
     const paradas = datos?.paradas ?? [];
-
-    useEffect(() => {
-        if (profile?.id) {
-            service_rutas_getHorariosComprador(profile.id).then(setHorarios);
-        }
-    }, [profile?.id]);
 
     useEffect(() => {
         if (!ruta || ruta.estado !== "activa") return;
@@ -177,10 +164,35 @@ export default function RutaActivaScreen() {
     const mapaCenter: [number, number] | undefined =
         polylineCoords.length > 0 ? polylineCoords[0] : undefined;
 
-    const paradaFlow = paradas.find(
-        (p) =>
-            (p.reservas as ReservaRuta | null)?.estado === "pendiente_horario",
+    // Estado del flow de horarios (lo responden los vendedores)
+    const estadosReserva = paradas.map(
+        (p) => (p.reservas as ReservaRuta | null)?.estado,
     );
+    const pendientesHorario = estadosReserva.filter(
+        (e) => e === "pendiente_horario",
+    ).length;
+    const confirmadas = estadosReserva.filter((e) => e === "reservado").length;
+    const vigentes = estadosReserva.filter(
+        (e) => e !== "cancelado" && e !== "expirado",
+    ).length;
+    const rutaIniciada = estadosReserva.some(
+        (e) => e === "en_ruta" || e === "completado",
+    );
+
+    const handleIniciarRuta = () => {
+        if (!ruta) return;
+        iniciarRuta.mutate(ruta.id, {
+            onError: () => Alert.alert("Error", "No se pudo iniciar la ruta."),
+        });
+    };
+
+    const handleCerrarRuta = () => {
+        if (!ruta) return;
+        cancelarRuta.mutate(ruta.id, {
+            onSuccess: () => router.replace("/rutas" as never),
+            onError: () => Alert.alert("Error", "No se pudo cerrar la ruta."),
+        });
+    };
     const siguienteParada = paradas.find(
         (p) =>
             !p.completada &&
@@ -234,7 +246,7 @@ export default function RutaActivaScreen() {
             <View style={styles.miniMapa}>
                 <Map
                     style={styles.mapaView}
-                    mapStyle={OSM_STYLE}
+                    mapStyle={MAPA_STYLE_URL}
                     dragPan={false}
                     touchZoom={false}
                     compass={false}
@@ -300,6 +312,18 @@ export default function RutaActivaScreen() {
             </View>
 
             <ScrollView contentContainerStyle={styles.scroll}>
+                {!rutaIniciada && (
+                    <EstadoCoordinacion
+                        pendientes={pendientesHorario}
+                        confirmadas={confirmadas}
+                        vigentes={vigentes}
+                        iniciando={iniciarRuta.isPending}
+                        cerrando={cancelarRuta.isPending}
+                        onIniciar={handleIniciarRuta}
+                        onCerrar={handleCerrarRuta}
+                    />
+                )}
+
                 <Text style={styles.seccionTitle}>
                     Paradas ({paradas.length})
                 </Text>
@@ -351,38 +375,6 @@ export default function RutaActivaScreen() {
                     </View>
                 </View>
             )}
-
-            <FlowHorarios
-                visible={!!paradaFlow && !paradaCompletando}
-                reserva={(paradaFlow?.reservas as ReservaRuta | null) ?? null}
-                horarios={horarios}
-                loading={
-                    confirmarHorario.isPending || rechazarHorario.isPending
-                }
-                onConfirmar={(franja) => {
-                    const reserva = paradaFlow?.reservas as ReservaRuta | null;
-                    if (!reserva) return;
-                    confirmarHorario.mutate({ reserva_id: reserva.id, franja });
-                }}
-                onRechazar={() => {
-                    const reserva = paradaFlow?.reservas as ReservaRuta | null;
-                    if (!reserva) return;
-                    Alert.alert(
-                        "Confirmar rechazo",
-                        "¿Seguro que no puedes atender este pedido? Esto afectará tu reputación.",
-                        [
-                            { text: "Cancelar", style: "cancel" },
-                            {
-                                text: "Rechazar",
-                                style: "destructive",
-                                onPress: () =>
-                                    rechazarHorario.mutate(reserva.id),
-                            },
-                        ],
-                    );
-                }}
-                onClose={() => {}}
-            />
         </SafeAreaView>
     );
 }

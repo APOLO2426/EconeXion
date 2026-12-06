@@ -1,4 +1,10 @@
-import type { Coordenada, ItemCarrito, PuntoVendedorMapa } from '../types'
+import type {
+    Coordenada,
+    ItemCarrito,
+    PublicacionRuta,
+    PuntoVendedorMapa,
+    SolicitudVendedor,
+} from '../types'
 
 export const UMBRAL_PROXIMIDAD_METROS = 200
 
@@ -175,6 +181,118 @@ export function decodificarPolyline(encoded: string): [number, number][] {
   }
 
   return coords
+}
+
+/**
+ * Traduce los errores de fn_crear_ruta_completa / OSRM a un mensaje para el usuario
+ */
+export function mensajeErrorGenerarRuta(error: unknown): { titulo: string; mensaje: string } {
+  const msg = error instanceof Error ? error.message : ''
+
+  if (msg.includes('stock_insuficiente') || msg.includes('publicacion_no_disponible')) {
+    return {
+      titulo: 'Stock insuficiente',
+      mensaje: 'El stock de uno o más productos cambió. Actualiza tu carrito.',
+    }
+  }
+  if (msg.includes('ruta_activa_existente')) {
+    return {
+      titulo: 'Ya tienes una ruta activa',
+      mensaje: 'Completa o cancela tu ruta actual antes de generar otra.',
+    }
+  }
+  if (msg.includes('solo_comprador')) {
+    return {
+      titulo: 'Solo para compradores',
+      mensaje: 'Cambia tu rol a comprador desde tu perfil para generar rutas.',
+    }
+  }
+  if (msg.includes('publicacion_propia')) {
+    return {
+      titulo: 'Publicación propia',
+      mensaje: 'No puedes incluir tus propias publicaciones en una ruta.',
+    }
+  }
+  if (msg.includes('OSRM')) {
+    return {
+      titulo: 'No se pudo calcular el recorrido',
+      mensaje: 'El servicio de rutas no respondió. Intenta de nuevo en unos segundos.',
+    }
+  }
+  return { titulo: 'Error', mensaje: 'No se pudo generar la ruta. Intenta de nuevo.' }
+}
+
+export function nombreComprador(solicitud: SolicitudVendedor): string {
+  const p = solicitud.profiles
+  if (!p) return 'Comprador'
+  return `${p.nombre} ${p.apellido}`.trim() || p.username
+}
+
+export function resumenSolicitud(solicitud: SolicitudVendedor): string {
+  const pub = solicitud.publicaciones
+  return `${solicitud.cantidad_reservada} ${pub.unidad_medida} de ${pub.titulo}`
+}
+
+/**
+ * Categoría que representa al punto en el mapa: la filtrada si hay filtro,
+ * si no la de su primera publicación. `otras` = materiales distintos adicionales.
+ */
+export function categoriaPrincipalPunto(
+  punto: PuntoVendedorMapa,
+  categoriaFiltro?: string
+): { nombre: string | null; otras: number } {
+  const pubs = punto.publicaciones ?? []
+  const principal =
+    (categoriaFiltro && pubs.find(p => p.categoria_id === categoriaFiltro)) || pubs[0]
+  const distintas = new Set(pubs.map(p => p.categoria_id))
+  return {
+    nombre: principal?.categorias?.nombre ?? null,
+    otras: Math.max(0, distintas.size - 1),
+  }
+}
+
+/**
+ * Publicación del punto que corresponde al material buscado (o la primera si no hay filtro)
+ */
+export function publicacionDelPunto(
+  punto: PuntoVendedorMapa,
+  categoria_id?: string
+): PublicacionRuta | undefined {
+  const pubs = punto.publicaciones ?? []
+  if (!categoria_id) return pubs[0]
+  return pubs.find(p => p.categoria_id === categoria_id && Number(p.cantidad_disponible) > 0)
+}
+
+/** Suma de lo ya agregado al carrito para un material */
+export function cantidadEnCarrito(items: ItemCarrito[], categoria_id: string): number {
+  return items
+    .filter(i => i.publicacion.categoria_id === categoria_id)
+    .reduce((total, i) => total + i.cantidad, 0)
+}
+
+/** Unidad de medida con la que se publica un material (según las publicaciones del mapa) */
+export function unidadDeCategoria(puntos: PuntoVendedorMapa[], categoria_id: string): string {
+  for (const punto of puntos) {
+    const pub = punto.publicaciones?.find(p => p.categoria_id === categoria_id)
+    if (pub) return pub.unidad_medida
+  }
+  return 'kg'
+}
+
+/** Redondeo a 2 decimales para cantidades (kg, litros) */
+export function redondearCantidad(valor: number): number {
+  return Math.round(valor * 100) / 100
+}
+
+/** Índice = dia_semana (1=Lunes ... 7=Domingo) */
+export const DIAS_CORTOS = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+export const DIAS_LARGOS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+
+/**
+ * Texto de franja que se guarda en reservas.franja_horaria_texto, ej: "Sáb 09:00 - 12:00"
+ */
+export function textoFranjaHorario(h: { dia_semana: number; hora_inicio: string; hora_fin: string }): string {
+  return `${DIAS_CORTOS[h.dia_semana]} ${h.hora_inicio.slice(0, 5)} - ${h.hora_fin.slice(0, 5)}`
 }
 
 /**

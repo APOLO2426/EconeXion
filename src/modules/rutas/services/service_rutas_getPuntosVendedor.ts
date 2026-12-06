@@ -20,6 +20,8 @@ export async function service_rutas_getPuntosVendedor(
       )
     `)
     .eq('activo', true)
+    // Solo residuos de rutas; las publicaciones de subasta (alimentos, muebles) no van al mapa
+    .eq('publicaciones.tipo_venta', 'ruta')
 
   const { data, error } = await query
   if (error) throw error

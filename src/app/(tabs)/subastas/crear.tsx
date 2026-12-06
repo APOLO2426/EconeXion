@@ -6,13 +6,14 @@ import { useCategorias } from "@/modules/subastas/hooks/useCategorias";
 import { useCrearSubasta } from "@/modules/subastas/hooks/useCrearSubasta";
 import {
     crearSubastaSchema,
+    type Categoria,
     type CrearSubastaForm,
     type FranjaHoraria,
 } from "@/modules/subastas/types";
 import {
     calcularProximoInicio,
-    esFechaVencimientoValida,
-    fechaMaxVencimiento,
+    categoriaRequiereVencimiento,
+    fechaMinVencimiento,
     textoFranja,
 } from "@/modules/subastas/utils/subastas.utils";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -71,9 +72,22 @@ export default function CrearSubastaScreen() {
         formState: { errors },
     } = useForm<CrearSubastaForm>({
         resolver: zodResolver(crearSubastaSchema),
+        defaultValues: { requiere_vencimiento: false },
     });
 
     const franjaSeleccionada = watch("franja") as FranjaHoraria | undefined;
+    const requiereVencimiento = watch("requiere_vencimiento");
+
+    // La categoría define si el formulario pide fecha y foto de vencimiento
+    const seleccionarCategoria = (cat: Categoria) => {
+        const requiere = categoriaRequiereVencimiento(cat);
+        setValue("categoria_id", cat.id, { shouldValidate: true });
+        setValue("requiere_vencimiento", requiere);
+        if (!requiere) {
+            setValue("fecha_vencimiento", undefined);
+            setUriVencimiento(null);
+        }
+    };
 
     const pickImagen = async (slot: "producto" | "vencimiento") => {
         const result = await ImagePicker.launchImageLibraryAsync({
@@ -92,17 +106,11 @@ export default function CrearSubastaScreen() {
             Alert.alert("Error", "La foto del producto es obligatoria");
             return;
         }
-        if (!uriVencimiento) {
+        // La fecha ya se valida en el schema; aquí solo la foto
+        if (values.requiere_vencimiento && !uriVencimiento) {
             Alert.alert(
                 "Error",
                 "La foto de la fecha de vencimiento es obligatoria",
-            );
-            return;
-        }
-        if (!esFechaVencimientoValida(values.fecha_vencimiento)) {
-            Alert.alert(
-                "Error",
-                `La fecha de vencimiento debe estar entre hoy y ${fechaMaxVencimiento()}`,
             );
             return;
         }
@@ -139,11 +147,13 @@ export default function CrearSubastaScreen() {
                         [{ text: "Aceptar", onPress: () => router.back() }],
                     );
                 },
-                onError: () =>
+                onError: (error) => {
+                    console.error("[crear subasta]", error);
                     Alert.alert(
                         "Error",
-                        "No se pudo crear la subasta. Intenta de nuevo.",
-                    ),
+                        `No se pudo crear la subasta. ${error instanceof Error ? error.message : "Intenta de nuevo."}`,
+                    );
+                },
             },
         );
     };
@@ -179,11 +189,13 @@ export default function CrearSubastaScreen() {
                                 label="Foto del producto"
                                 onPress={() => pickImagen("producto")}
                             />
-                            <ImageSlot
-                                uri={uriVencimiento}
-                                label="Fecha de vencimiento"
-                                onPress={() => pickImagen("vencimiento")}
-                            />
+                            {requiereVencimiento && (
+                                <ImageSlot
+                                    uri={uriVencimiento}
+                                    label="Fecha de vencimiento"
+                                    onPress={() => pickImagen("vencimiento")}
+                                />
+                            )}
                         </View>
                     </View>
 
@@ -236,7 +248,7 @@ export default function CrearSubastaScreen() {
                                                 sel && styles.chipActivo,
                                             ]}
                                             onPress={() =>
-                                                setValue("categoria_id", cat.id)
+                                                seleccionarCategoria(cat)
                                             }
                                         >
                                             <Text
@@ -344,24 +356,32 @@ export default function CrearSubastaScreen() {
                         </View>
                     </View>
 
-                    {/* Fecha de vencimiento */}
-                    <View style={styles.section}>
-                        <Text style={styles.sectionTitle}>Vencimiento</Text>
-                        <Controller
-                            control={control}
-                            name="fecha_vencimiento"
-                            render={({ field: { onChange, value } }) => (
-                                <AuthInput
-                                    label={`Fecha de vencimiento (máx. ${fechaMaxVencimiento()})`}
-                                    placeholder="AAAA-MM-DD"
-                                    value={value ?? ""}
-                                    onChangeText={onChange}
-                                    error={errors.fecha_vencimiento?.message}
-                                    keyboardType="numbers-and-punctuation"
-                                />
-                            )}
-                        />
-                    </View>
+                    {/* Fecha de vencimiento: solo categorías perecibles */}
+                    {requiereVencimiento && (
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>Vencimiento</Text>
+                            <Controller
+                                control={control}
+                                name="fecha_vencimiento"
+                                render={({ field: { onChange, value } }) => (
+                                    <AuthInput
+                                        label={`Fecha de vencimiento (desde ${fechaMinVencimiento(franjaSeleccionada)})`}
+                                        placeholder="AAAA-MM-DD"
+                                        value={value ?? ""}
+                                        onChangeText={onChange}
+                                        error={
+                                            errors.fecha_vencimiento?.message
+                                        }
+                                        keyboardType="numbers-and-punctuation"
+                                    />
+                                )}
+                            />
+                            <Text style={styles.hintText}>
+                                El producto no debe vencer dentro del mes
+                                siguiente al inicio de la subasta.
+                            </Text>
+                        </View>
+                    )}
 
                     {/* Franja horaria */}
                     <View style={styles.section}>
@@ -526,6 +546,7 @@ const styles = StyleSheet.create({
     chipText: { fontSize: 13, fontWeight: "600", color: "#64748b" },
     chipTextoActivo: { color: "#fff" },
     errorText: { fontSize: 12, color: "#ef4444", marginTop: 4 },
+    hintText: { fontSize: 12, color: "#64748b" },
     row: { flexDirection: "row", gap: 12 },
     half: { flex: 1 },
     unidadRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

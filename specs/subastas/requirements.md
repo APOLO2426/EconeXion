@@ -49,9 +49,10 @@ Las subastas solo pueden **iniciar** dentro de dos franjas fijas diarias (hora B
 
 ### Creación de subasta (vendedor)
 
-- **RF-01.** WHEN un vendedor selecciona "Crear subasta" THE SYSTEM SHALL mostrar un formulario con los campos: título, descripción, categoría, unidad de medida, cantidad, precio base, franja horaria (mañana/noche), foto del producto (obligatoria) y foto de la fecha de vencimiento (obligatoria).
+- **RF-01.** WHEN un vendedor selecciona "Crear subasta" THE SYSTEM SHALL mostrar un formulario con los campos: título, descripción, categoría, unidad de medida, cantidad, precio base, franja horaria (mañana/noche) y foto del producto (obligatoria).
+- **RF-01b.** WHEN el vendedor elige una categoría perecible (hoy: `Alimentos`) THE SYSTEM SHALL mostrar además los campos fecha de vencimiento y foto de la fecha de vencimiento (ambos obligatorios). WHEN la categoría no es perecible (ej. `Muebles`) THE SYSTEM SHALL ocultar ambos campos y guardar `fecha_vencimiento = NULL`.
 - **RF-02.** WHEN el vendedor sube la foto de fecha de vencimiento THE SYSTEM SHALL almacenarla en Supabase Storage y dejar pendiente la validación automática (extracción por AWS Lambda — fuera de scope en esta versión; el vendedor ingresa la fecha manualmente por ahora).
-- **RF-03.** WHEN el vendedor ingresa la fecha de vencimiento manualmente THE SYSTEM SHALL validar que no supere 30 días desde la fecha actual. IF supera 30 días THE SYSTEM SHALL mostrar un error impidiendo continuar.
+- **RF-03.** WHEN el vendedor ingresa la fecha de vencimiento manualmente THE SYSTEM SHALL validar que sea al menos 1 mes posterior a la fecha de inicio de la subasta (próxima apertura de la franja elegida). No hay límite máximo. IF vence dentro de ese mes THE SYSTEM SHALL mostrar un error impidiendo continuar.
 - **RF-04.** WHEN el vendedor envía el formulario con todos los campos válidos THE SYSTEM SHALL crear la publicación con `tipo_venta = 'subasta'` y `estado = 'disponible'`, programada para iniciar en la próxima apertura de la franja elegida.
 - **RF-05.** WHEN la franja horaria seleccionada ya pasó hoy THE SYSTEM SHALL informar al vendedor que la subasta iniciará mañana en ese horario.
 
@@ -87,7 +88,7 @@ Las subastas solo pueden **iniciar** dentro de dos franjas fijas diarias (hora B
 ### Imágenes
 
 - **RF-23.** WHEN el vendedor sube imágenes THE SYSTEM SHALL almacenarlas en Supabase Storage bajo el bucket `publicaciones-imagenes` y guardar los paths en `publicaciones.imagenes[]`.
-- **RF-24.** WHEN el vendedor no adjunta la foto del producto o la foto de fecha de vencimiento THE SYSTEM SHALL bloquear el envío del formulario mostrando los errores correspondientes.
+- **RF-24.** WHEN el vendedor no adjunta la foto del producto, o la foto de fecha de vencimiento en categorías perecibles, THE SYSTEM SHALL bloquear el envío del formulario mostrando los errores correspondientes.
 
 ---
 
@@ -98,7 +99,7 @@ Las subastas solo pueden **iniciar** dentro de dos franjas fijas diarias (hora B
 - **RNF-03.** Solo se muestra el monto de la mejor puja actual; no se muestran identidades ni historial de pujas a los participantes.
 - **RNF-04.** La hora de referencia para las franjas es Bolivia (GMT-4). El servidor (Supabase) usa UTC; la conversión se hace en el cliente.
 - **RNF-05.** Los textos de la interfaz deben estar en español.
-- **RNF-06.** La validación automática de fecha de vencimiento por imagen (AWS Lambda) queda como tarea pendiente. En esta versión el campo es manual con validación de 30 días.
+- **RNF-06.** La validación automática de fecha de vencimiento por imagen (AWS Lambda) queda como tarea pendiente. En esta versión el campo es manual: debe vencer al menos 1 mes después del inicio de la subasta.
 
 ---
 
@@ -122,8 +123,9 @@ Las subastas solo pueden **iniciar** dentro de dos franjas fijas diarias (hora B
 
 ```
 Botón "Crear subasta"
-  → Formulario (título, categoría, cantidad, precio base, franja, foto producto, foto vencimiento, fecha vencimiento manual)
-    → Validación fecha ≤ 30 días
+  → Formulario (título, categoría, cantidad, precio base, franja, foto producto)
+    → ¿Categoría perecible? → Sí → foto vencimiento + fecha vencimiento manual
+      → Validación: fecha ≥ inicio de la subasta + 1 mes
       → Guardar → publicación en estado 'disponible' programada para la franja
         → Confirmación con hora de inicio estimada
 ```

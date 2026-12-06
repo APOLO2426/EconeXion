@@ -33,7 +33,7 @@ async function getRutasHistorial(
         .select(
             `
       *,
-      ruta_paradas (
+      paradas:ruta_paradas (
         *,
         reservas (
           id, estado, cantidad_reservada, precio_total_estimado, franja_horaria_texto,

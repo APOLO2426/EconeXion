@@ -1,6 +1,6 @@
 import { supabase } from '../../../../utils/supabase'
-import type { Publicacion, FranjaHoraria } from '../types'
-import { calcularProximoInicio, calcularFechaCierre } from '../utils/subastas.utils'
+import type { FranjaHoraria, Publicacion } from '../types'
+import { calcularFechaCierre, calcularProximoInicio } from '../utils/subastas.utils'
 
 interface CrearSubastaParams {
   vendedor_id: string
@@ -12,7 +12,7 @@ interface CrearSubastaParams {
   unidad_medida: string
   cantidad_total: number
   precio: number
-  fecha_vencimiento: string
+  fecha_vencimiento: string | null
   franja: FranjaHoraria
 }
 

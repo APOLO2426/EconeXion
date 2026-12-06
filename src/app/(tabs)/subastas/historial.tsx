@@ -1,14 +1,20 @@
 import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
+import { HistorialSubastaCard } from "@/modules/subastas/_components/HistorialSubastaCard";
 import { useHistorialComprador } from "@/modules/subastas/hooks/useHistorialComprador";
 import { useHistorialVendedor } from "@/modules/subastas/hooks/useHistorialVendedor";
-import type { EstadoPublicacion, Publicacion } from "@/modules/subastas/types";
-import { formatearFechaSubasta } from "@/modules/subastas/utils/subastas.utils";
+import type { Publicacion } from "@/modules/subastas/types";
+import {
+    ESTADOS_HISTORIAL,
+    estadoHistorialSubasta,
+    type EstadoHistorial,
+} from "@/modules/subastas/utils/subastas.utils";
 import { router } from "expo-router";
 import { ArrowLeft, Gavel } from "lucide-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     FlatList,
+    RefreshControl,
     ScrollView,
     StyleSheet,
     Text,
@@ -17,33 +23,28 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const ESTADOS_VENDEDOR: { key: EstadoPublicacion | "todas"; label: string }[] =
-    [
-        { key: "todas", label: "Todas" },
-        { key: "disponible", label: "Programadas" },
-        { key: "completado", label: "Completadas" },
-        { key: "finalizado", label: "Finalizadas" },
-    ];
+type Tab = "vendedor" | "comprador";
+type FilaHistorial = Publicacion & { gano?: boolean };
 
 export default function HistorialSubastasScreen() {
     const profile = useAuthStore((s) => s.profile);
-    const [tab, setTab] = useState<"vendedor" | "comprador">("vendedor");
-    const [estadoFiltro, setEstadoFiltro] = useState<
-        EstadoPublicacion | undefined
-    >(undefined);
-
-    const historialVendedor = useHistorialVendedor(
-        profile?.id ?? "",
-        estadoFiltro,
+    const [tab, setTab] = useState<Tab>(
+        profile?.rol_activo === "vendedor" ? "vendedor" : "comprador",
     );
-    const historialComprador = useHistorialComprador(profile?.id ?? "");
+    const [estadoFiltro, setEstadoFiltro] = useState<EstadoHistorial | null>(
+        null,
+    );
 
-    const datosActivos =
-        tab === "vendedor" ? historialVendedor.data : historialComprador.data;
-    const isLoading =
-        tab === "vendedor"
-            ? historialVendedor.isLoading
-            : historialComprador.isLoading;
+    const historialVendedor = useHistorialVendedor(profile?.id ?? "");
+    const historialComprador = useHistorialComprador(profile?.id ?? "");
+    const query = tab === "vendedor" ? historialVendedor : historialComprador;
+
+    // El estado real se calcula con la fecha de cierre, por eso se filtra en cliente
+    const filas = useMemo<FilaHistorial[]>(() => {
+        const data: FilaHistorial[] = query.data ?? [];
+        if (tab !== "vendedor" || !estadoFiltro) return data;
+        return data.filter((p) => estadoHistorialSubasta(p) === estadoFiltro);
+    }, [query.data, tab, estadoFiltro]);
 
     return (
         <SafeAreaView style={styles.safe}>
@@ -72,103 +73,77 @@ export default function HistorialSubastasScreen() {
                             ]}
                         >
                             {t === "vendedor"
-                                ? "Como vendedor"
-                                : "Como comprador"}
+                                ? "Mis subastas"
+                                : "Donde participé"}
                         </Text>
                     </TouchableOpacity>
                 ))}
             </View>
 
-            {/* Filtros de estado — solo para la pestaña vendedor */}
+            {/* Filtros de estado — solo para la pestaña vendedor (RF-20) */}
             {tab === "vendedor" && (
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.filtros}
-                >
-                    {ESTADOS_VENDEDOR.map(({ key, label }) => (
-                        <TouchableOpacity
-                            key={key}
-                            style={[
-                                styles.chip,
-                                (estadoFiltro ?? "todas") === key &&
-                                    styles.chipActivo,
-                            ]}
-                            onPress={() =>
-                                setEstadoFiltro(
-                                    key === "todas"
-                                        ? undefined
-                                        : (key as EstadoPublicacion),
-                                )
-                            }
-                        >
-                            <Text
-                                style={[
-                                    styles.chipText,
-                                    (estadoFiltro ?? "todas") === key &&
-                                        styles.chipTextoActivo,
-                                ]}
-                            >
-                                {label}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </ScrollView>
+                <View>
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.filtros}
+                    >
+                        <FiltroChip
+                            label="Todas"
+                            activo={estadoFiltro === null}
+                            onPress={() => setEstadoFiltro(null)}
+                        />
+                        {ESTADOS_HISTORIAL.map(({ key, label }) => (
+                            <FiltroChip
+                                key={key}
+                                label={label}
+                                activo={estadoFiltro === key}
+                                onPress={() => setEstadoFiltro(key)}
+                            />
+                        ))}
+                    </ScrollView>
+                </View>
             )}
 
-            {isLoading ? (
+            {query.isLoading ? (
                 <View style={styles.centered}>
                     <ActivityIndicator size="large" color="#0078aa" />
                 </View>
             ) : (
                 <FlatList
-                    data={datosActivos ?? []}
-                    keyExtractor={(item) => (item as Publicacion).id}
+                    data={filas}
+                    keyExtractor={(item) => item.id}
                     contentContainerStyle={styles.lista}
-                    renderItem={({ item }) => {
-                        const pub = item as Publicacion & { gano?: boolean };
-                        return (
-                            <TouchableOpacity
-                                style={styles.card}
-                                onPress={() =>
-                                    router.push({
-                                        pathname: "/subastas/detalle" as never,
-                                        params: { id: pub.id },
-                                    })
-                                }
-                                activeOpacity={0.85}
-                            >
-                                <View style={styles.cardHeader}>
-                                    <Text
-                                        style={styles.cardTitulo}
-                                        numberOfLines={1}
-                                    >
-                                        {pub.titulo}
-                                    </Text>
-                                    <EstadoBadge
-                                        estado={pub.estado}
-                                        gano={pub.gano}
-                                    />
-                                </View>
-                                <Text style={styles.cardCategoria}>
-                                    {pub.categorias?.nombre ?? "-"}
-                                </Text>
-                                <View style={styles.cardFooter}>
-                                    <Text style={styles.cardPrecio}>
-                                        Bs {pub.precio.toFixed(2)}
-                                    </Text>
-                                    <Text style={styles.cardFecha}>
-                                        {formatearFechaSubasta(pub.created_at)}
-                                    </Text>
-                                </View>
-                            </TouchableOpacity>
-                        );
-                    }}
+                    renderItem={({ item }) => (
+                        <HistorialSubastaCard
+                            subasta={item}
+                            modo={tab}
+                            onPress={() =>
+                                router.push({
+                                    pathname: "/subastas/detalle" as never,
+                                    params: { id: item.id },
+                                })
+                            }
+                        />
+                    )}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={query.isRefetching}
+                            onRefresh={() => {
+                                query.refetch();
+                            }}
+                            tintColor="#0078aa"
+                        />
+                    }
                     ListEmptyComponent={
                         <View style={styles.empty}>
                             <Gavel size={48} color="#cbd5e1" />
                             <Text style={styles.emptyText}>
-                                Sin subastas en este historial
+                                {query.isError
+                                    ? "No se pudo cargar el historial"
+                                    : tab === "vendedor"
+                                      ? "Aún no creaste subastas"
+                                      : "Aún no participaste en subastas"}
                             </Text>
                         </View>
                     }
@@ -178,40 +153,26 @@ export default function HistorialSubastasScreen() {
     );
 }
 
-function EstadoBadge({ estado, gano }: { estado: string; gano?: boolean }) {
-    const cfg: Record<string, { label: string; color: string; bg: string }> = {
-        disponible: { label: "Programada", color: "#0078aa", bg: "#e0f2fe" },
-        en_curso: { label: "En curso", color: "#fff", bg: "#55d23c" },
-        completado: { label: "Completada", color: "#fff", bg: "#003246" },
-        expirado: { label: "Expirada", color: "#64748b", bg: "#f1f5f9" },
-    };
-    const b = cfg[estado] ?? cfg.expirado;
-    const label =
-        gano === true ? "🏆 Ganaste" : gano === false ? "No ganaste" : b.label;
-
+function FiltroChip({
+    label,
+    activo,
+    onPress,
+}: {
+    label: string;
+    activo: boolean;
+    onPress: () => void;
+}) {
     return (
-        <View
-            style={[
-                badgeStyles.badge,
-                { backgroundColor: gano === true ? "#55d23c" : b.bg },
-            ]}
+        <TouchableOpacity
+            style={[styles.chip, activo && styles.chipActivo]}
+            onPress={onPress}
         >
-            <Text
-                style={[
-                    badgeStyles.text,
-                    { color: gano === true ? "#fff" : b.color },
-                ]}
-            >
+            <Text style={[styles.chipText, activo && styles.chipTextoActivo]}>
                 {label}
             </Text>
-        </View>
+        </TouchableOpacity>
     );
 }
-
-const badgeStyles = StyleSheet.create({
-    badge: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-    text: { fontSize: 10, fontWeight: "700" },
-});
 
 const styles = StyleSheet.create({
     safe: { flex: 1, backgroundColor: "#f8fafc" },
@@ -249,33 +210,6 @@ const styles = StyleSheet.create({
     chipTextoActivo: { color: "#fff" },
     centered: { flex: 1, alignItems: "center", justifyContent: "center" },
     lista: { padding: 16, gap: 10 },
-    card: {
-        backgroundColor: "#fff",
-        borderRadius: 14,
-        padding: 14,
-        gap: 6,
-        elevation: 1,
-        shadowColor: "#003246",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-    },
-    cardHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: 8,
-    },
-    cardTitulo: { flex: 1, fontSize: 14, fontWeight: "700", color: "#003246" },
-    cardCategoria: { fontSize: 12, color: "#64748b" },
-    cardFooter: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginTop: 4,
-    },
-    cardPrecio: { fontSize: 14, fontWeight: "700", color: "#003246" },
-    cardFecha: { fontSize: 11, color: "#94a3b8" },
     empty: { alignItems: "center", paddingTop: 60, gap: 12 },
     emptyText: { fontSize: 15, color: "#94a3b8", fontWeight: "600" },
 });

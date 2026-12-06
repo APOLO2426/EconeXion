@@ -1,7 +1,8 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { service_rutas_getRutaActiva } from '../services/service_rutas_getRutaActiva'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { service_rutas_completarParada, service_rutas_completarRuta } from '../services/service_rutas_completarParada'
 import { service_rutas_confirmarHorario, service_rutas_rechazarHorario } from '../services/service_rutas_confirmarHorario'
+import { service_rutas_getRutaActiva } from '../services/service_rutas_getRutaActiva'
+import { service_rutas_cancelarRuta, service_rutas_iniciarRuta } from '../services/service_rutas_iniciarRuta'
 
 export function useRutaActiva(comprador_id: string) {
   const qc = useQueryClient()
@@ -37,5 +38,23 @@ export function useRutaActiva(comprador_id: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['rutas', 'activa', comprador_id] }),
   })
 
-  return { query, confirmarHorario, rechazarHorario, completarParada, completarRuta }
+  const iniciarRuta = useMutation({
+    mutationFn: (ruta_id: string) => service_rutas_iniciarRuta(ruta_id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rutas', 'activa', comprador_id] }),
+  })
+
+  const cancelarRuta = useMutation({
+    mutationFn: (ruta_id: string) => service_rutas_cancelarRuta(ruta_id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['rutas', 'activa', comprador_id] }),
+  })
+
+  return {
+    query,
+    confirmarHorario,
+    rechazarHorario,
+    completarParada,
+    completarRuta,
+    iniciarRuta,
+    cancelarRuta,
+  }
 }

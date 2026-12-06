@@ -135,5 +135,61 @@ export const crearPublicacionRutaSchema = z.object({
 
 export type CrearPublicacionRutaForm = z.infer<typeof crearPublicacionRutaSchema>
 
+// Schema formulario de horarios del comprador (dia_semana: 1=Lunes ... 7=Domingo)
+const horaRegex = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export const crearHorarioSchema = z
+  .object({
+    dias: z.array(z.number().int().min(1).max(7)).min(1, 'Selecciona al menos un día'),
+    hora_inicio: z.string().regex(horaRegex, 'Formato HH:MM'),
+    hora_fin: z.string().regex(horaRegex, 'Formato HH:MM'),
+  })
+  .refine((v) => v.hora_fin > v.hora_inicio, {
+    message: 'La hora de fin debe ser posterior al inicio',
+    path: ['hora_fin'],
+  })
+
+export type CrearHorarioForm = z.infer<typeof crearHorarioSchema>
+
+// Lo que necesita el comprador: material + cantidad (obligatorio para filtrar y armar carrito)
+export const necesidadMaterialSchema = z.object({
+  categoria_id: z.string().min(1, 'Selecciona un material'),
+  cantidad: z
+    .string()
+    .min(1, 'Ingresa la cantidad que necesitas')
+    .refine((v) => !isNaN(Number(v.replace(',', '.'))) && Number(v.replace(',', '.')) > 0, 'Debe ser mayor a 0'),
+})
+
+export type NecesidadMaterialForm = z.infer<typeof necesidadMaterialSchema>
+
+export interface NecesidadMaterial {
+  categoria_id: string
+  cantidad: number
+}
+
+// Solicitud de recolección que recibe el vendedor (reserva de ruta pendiente de horario)
+export interface SolicitudVendedor {
+  id: string
+  comprador_id: string
+  estado: string
+  cantidad_reservada: number
+  precio_total_estimado: number
+  franja_horaria_texto: string | null
+  created_at: string
+  publicaciones: {
+    id: string
+    titulo: string
+    unidad_medida: string
+    vendedor_id: string
+    puntos_vendedor: { alias: string | null; zona_referencia: string | null } | null
+  }
+  profiles: {
+    nombre: string
+    apellido: string
+    username: string
+    calificacion_comprador: number
+  } | null
+}
+
 export const UMBRAL_PROXIMIDAD_METROS = 200
 export const INTERVALO_GPS_MS = 5 * 60 * 1000 // 5 minutos

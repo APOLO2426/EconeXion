@@ -7,7 +7,9 @@ export async function service_subastas_getActivas(categoria_id?: string): Promis
     .from('publicaciones')
     .select('*, categorias(id, nombre, tipo_venta, descripcion, icono_url), profiles(id, nombre, apellido, username, foto_perfil)')
     .eq('tipo_venta', 'subasta')
-    .eq('estado', 'disponible') // Solo disponibles, el estado calculado determinará si está en curso
+    // 'en_curso' lo persiste service_subastas_activar; sin él la subasta desaparecía al iniciar
+    .in('estado', ['disponible', 'en_curso'])
+    .gt('fecha_cierre_subasta', new Date().toISOString()) // excluye las ya cerradas
     .order('fecha_cierre_subasta', { ascending: true })
 
   if (categoria_id) {

@@ -1,19 +1,10 @@
+import { CambiarRolFab } from "@/modules/autenticacion/_components/CambiarRolFab";
 import { useSignOut } from "@/modules/autenticacion/hooks/useSignOut";
 import { service_profile_getById } from "@/modules/autenticacion/services/service_profile_getById";
 import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
 import type { Profile, RolUsuario } from "@/modules/autenticacion/types";
 import { getInitials } from "@/modules/autenticacion/utils/auth.utils";
-import {
-    ChevronRight,
-    LogOut,
-    Mail,
-    MapPin,
-    Phone,
-    ShoppingBag,
-    Star,
-    Truck,
-    User,
-} from "lucide-react-native";
+import { LogOut, Mail, MapPin, Phone, Star, User } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -33,6 +24,7 @@ export default function PerfilScreen() {
     const setProfileStore = useAuthStore((s) => s.setProfile);
     const [profile, setProfile] = useState<Profile | null>(profileStore);
     const [loading, setLoading] = useState(!profileStore);
+    const [cambiandoRol, setCambiandoRol] = useState(false);
     const signOut = useSignOut();
 
     useEffect(() => {
@@ -84,6 +76,7 @@ export default function PerfilScreen() {
                 {
                     text: "Cambiar",
                     onPress: async () => {
+                        setCambiandoRol(true);
                         try {
                             const { data, error } = await supabaseClient
                                 .from("profiles")
@@ -96,6 +89,8 @@ export default function PerfilScreen() {
                             setProfileStore(data as Profile);
                         } catch (e) {
                             Alert.alert("Error", "No se pudo cambiar el rol.");
+                        } finally {
+                            setCambiandoRol(false);
                         }
                     },
                 },
@@ -167,26 +162,6 @@ export default function PerfilScreen() {
                         {profile.nombre} {profile.apellido}
                     </Text>
                     <Text style={styles.username}>@{profile.username}</Text>
-
-                    <TouchableOpacity
-                        style={[
-                            styles.rolBadge,
-                            esVendedor
-                                ? styles.rolBadgeVendedor
-                                : styles.rolBadgeComprador,
-                        ]}
-                        onPress={handleSwitchRol}
-                    >
-                        {esVendedor ? (
-                            <ShoppingBag size={14} color="#fff" />
-                        ) : (
-                            <Truck size={14} color="#fff" />
-                        )}
-                        <Text style={styles.rolText}>
-                            {esVendedor ? "Vendedor" : "Comprador"}
-                        </Text>
-                        <ChevronRight size={12} color="rgba(255,255,255,0.7)" />
-                    </TouchableOpacity>
                 </View>
 
                 {/* Stats */}
@@ -278,13 +253,20 @@ export default function PerfilScreen() {
                     <Text style={styles.signOutText}>Cerrar sesión</Text>
                 </TouchableOpacity>
             </ScrollView>
+
+            <CambiarRolFab
+                rolActual={profile.rol_activo}
+                onPress={handleSwitchRol}
+                isPending={cambiandoRol}
+            />
         </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
     safe: { flex: 1, backgroundColor: "#f8fafc" },
-    scroll: { paddingBottom: 40 },
+    // Espacio extra para que el FAB no tape "Cerrar sesión"
+    scroll: { paddingBottom: 104 },
     centered: {
         flex: 1,
         alignItems: "center",
@@ -321,19 +303,6 @@ const styles = StyleSheet.create({
     avatarText: { fontSize: 32, fontWeight: "800", color: "#fff" },
     nombre: { fontSize: 22, fontWeight: "800", color: "#fff" },
     username: { fontSize: 14, color: "#94c9d8" },
-
-    rolBadge: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        paddingHorizontal: 14,
-        paddingVertical: 7,
-        borderRadius: 20,
-        marginTop: 4,
-    },
-    rolBadgeVendedor: { backgroundColor: "#208AEF" },
-    rolBadgeComprador: { backgroundColor: "#55d23c" },
-    rolText: { fontSize: 13, fontWeight: "700", color: "#fff" },
 
     statsRow: {
         flexDirection: "row",

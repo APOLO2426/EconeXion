@@ -1,30 +1,57 @@
 import { useAuthStore } from "@/modules/autenticacion/store/auth.store";
 import { CarritoBadge } from "@/modules/rutas/_components/CarritoBadge";
+import { FiltroMaterialModal } from "@/modules/rutas/_components/FiltroMaterialModal";
 import { LimitePlanBanner } from "@/modules/rutas/_components/LimitePlanBanner";
+import { NecesidadBanner } from "@/modules/rutas/_components/NecesidadBanner";
+import { PuntoMarker } from "@/modules/rutas/_components/PuntoMarker";
 import { PuntoPanel } from "@/modules/rutas/_components/PuntoPanel";
 import { useCarrito } from "@/modules/rutas/hooks/useCarrito";
 import { useGenerarRuta } from "@/modules/rutas/hooks/useGenerarRuta";
+import { useHorariosComprador } from "@/modules/rutas/hooks/useHorariosComprador";
+import { useRutaActiva } from "@/modules/rutas/hooks/useRutaActiva";
 import { useRutas } from "@/modules/rutas/hooks/useRutas";
+import { useSolicitudesVendedor } from "@/modules/rutas/hooks/useSolicitudesVendedor";
 import { useSuscripcionPlan } from "@/modules/rutas/hooks/useSuscripcionPlan";
 import { service_rutas_getCategorias } from "@/modules/rutas/services/service_rutas_getCategorias";
 import type {
     Coordenada,
+    NecesidadMaterial,
     PublicacionRuta,
     PuntoVendedorMapa,
 } from "@/modules/rutas/types";
-import { scoreVisibilidad } from "@/modules/rutas/utils/rutas.utils";
+import {
+    BOLIVIA_BOUNDS,
+    BOLIVIA_CENTER,
+    estaEnBolivia,
+    MAPA_MIN_ZOOM,
+    MAPA_STYLE_URL,
+    MAPA_ZOOM_CIUDAD,
+    MAPA_ZOOM_PAIS,
+} from "@/modules/rutas/utils/mapa.config";
+import {
+    cantidadEnCarrito,
+    categoriaPrincipalPunto,
+    mensajeErrorGenerarRuta,
+    publicacionDelPunto,
+    redondearCantidad,
+    unidadDeCategoria,
+} from "@/modules/rutas/utils/rutas.utils";
 import { Camera, Map, Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import * as Location from "expo-location";
 import { router } from "expo-router";
-import { Filter, List, Plus } from "lucide-react-native";
+import {
+    CalendarClock,
+    Filter,
+    Inbox,
+    List,
+    Navigation,
+    Plus,
+} from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
-    Modal,
-    Pressable,
-    ScrollView,
     StyleSheet,
     Text,
     TouchableOpacity,
@@ -32,14 +59,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const OSM_STYLE = "https://demotiles.maplibre.org/style.json";
-
 export default function RutasMapaScreen() {
     const profile = useAuthStore((s) => s.profile);
+    // El vendedor solo publica; armar carrito y generar rutas es exclusivo del comprador
+    const esVendedor = profile?.rol_activo === "vendedor";
     const [ubicacion, setUbicacion] = useState<Coordenada | null>(null);
     const [puntoSeleccionado, setPuntoSeleccionado] =
         useState<PuntoVendedorMapa | null>(null);
-    const [categoriaFiltro, setCategoriaFiltro] = useState<
+    // Material + cantidad que necesita el comprador (filtro obligatorio para armar el carrito)
+    const [necesidad, setNecesidad] = useState<NecesidadMaterial | null>(null);
+    const categoriaFiltro = necesidad?.categoria_id;
+    const [categoriaSugerida, setCategoriaSugerida] = useState<
         string | undefined
     >();
     const [mostrarFiltros, setMostrarFiltros] = useState(false);
@@ -48,6 +78,13 @@ export default function RutasMapaScreen() {
     const carrito = useCarrito();
     const plan = useSuscripcionPlan(profile?.id ?? "");
     const generarRuta = useGenerarRuta(profile?.id ?? "");
+    // Comprador: sus franjas horarias y su ruta en curso. Vendedor: solicitudes por responder.
+    const compradorId = esVendedor ? "" : (profile?.id ?? "");
+    const horarios = useHorariosComprador(compradorId);
+    const { query: rutaActiva } = useRutaActiva(compradorId);
+    const solicitudes = useSolicitudesVendedor(profile?.id ?? "", esVendedor);
+    const totalSolicitudes = solicitudes.query.data?.length ?? 0;
+    const tieneRutaActiva = !esVendedor && !!rutaActiva.data?.ruta;
 
     const { data: categorias } = useQuery({
         queryKey: ["rutas", "categorias"],
@@ -70,18 +107,55 @@ export default function RutasMapaScreen() {
         });
     }, []);
 
-    const puntosVisibles = puntosData.filter((p) => {
-        if (!categoriaFiltro) return true;
-        return p.publicaciones?.some(
-            (pub) => pub.categoria_id === categoriaFiltro,
-        );
-    });
+    // RF-05: solo puntos con ese material y stock > 0 (cualquier porción sirve)
+    const puntosVisibles = puntosData.filter(
+        (p) => !!publicacionDelPunto(p, categoriaFiltro),
+    );
+
+    const categoriaNecesidad = categorias?.find(
+        (c) => c.id === categoriaFiltro,
+    );
+    const unidadNecesidad = categoriaFiltro
+        ? unidadDeCategoria(puntosData, categoriaFiltro)
+        : "";
+    const enCarritoNecesidad = categoriaFiltro
+        ? cantidadEnCarrito(carrito.items, categoriaFiltro)
+        : 0;
+    const restanteNecesidad = necesidad
+        ? redondearCantidad(necesidad.cantidad - enCarritoNecesidad)
+        : null;
+
+    // Lo que muestra el panel del punto tocado: su ítem en carrito y la publicación del material buscado
+    const itemPanel = puntoSeleccionado
+        ? carrito.items.find(
+              (i) =>
+                  i.punto.id === puntoSeleccionado.id &&
+                  (!categoriaFiltro ||
+                      i.publicacion.categoria_id === categoriaFiltro),
+          )
+        : undefined;
+    const publicacionPanel = puntoSeleccionado
+        ? (itemPanel?.publicacion ??
+          publicacionDelPunto(puntoSeleccionado, categoriaFiltro))
+        : undefined;
+
+    const abrirFiltro = (sugerida?: string) => {
+        setCategoriaSugerida(sugerida);
+        setPuntoSeleccionado(null);
+        setMostrarFiltros(true);
+    };
+
+    const aplicarNecesidad = (nueva: NecesidadMaterial) => {
+        setNecesidad(nueva);
+        setMostrarFiltros(false);
+    };
 
     const handleAgregarCarrito = (
         punto: PuntoVendedorMapa,
         pub: PublicacionRuta,
         cantidad: number,
     ) => {
+        if (esVendedor) return;
         if (!plan.puedeAgregarPunto(carrito.items.length)) {
             setLimiteBloqueado(true);
             return;
@@ -91,6 +165,7 @@ export default function RutasMapaScreen() {
     };
 
     const handleGenerarRuta = async () => {
+        if (esVendedor) return;
         if (!plan.puedeGenerarRuta()) {
             Alert.alert(
                 "Límite alcanzado",
@@ -105,6 +180,21 @@ export default function RutasMapaScreen() {
             );
             return;
         }
+        // Los vendedores eligen entre las franjas del comprador: sin franjas no hay flow
+        if ((horarios.query.data?.length ?? 0) === 0) {
+            Alert.alert(
+                "Configura tus horarios",
+                "Los vendedores necesitan saber cuándo puedes pasar a recoger el material.",
+                [
+                    { text: "Ahora no", style: "cancel" },
+                    {
+                        text: "Configurar",
+                        onPress: () => router.push("/rutas/horarios" as never),
+                    },
+                ],
+            );
+            return;
+        }
         try {
             await generarRuta.mutateAsync({
                 origen: ubicacion,
@@ -113,22 +203,12 @@ export default function RutasMapaScreen() {
             carrito.limpiar();
             router.push("/rutas/ruta-activa" as never);
         } catch (error: unknown) {
-            const msg = error instanceof Error ? error.message : "";
-            if (msg.includes("stock_insuficiente")) {
-                Alert.alert(
-                    "Stock insuficiente",
-                    "El stock de uno o más productos cambió. Actualiza tu carrito.",
-                );
-            } else {
-                Alert.alert(
-                    "Error",
-                    "No se pudo generar la ruta. Intenta de nuevo.",
-                );
-            }
+            const { titulo, mensaje } = mensajeErrorGenerarRuta(error);
+            Alert.alert(titulo, mensaje);
         }
     };
 
-    const esVendedor = profile?.rol_activo === "vendedor";
+    const ubicacionEnBolivia = ubicacion ? estaEnBolivia(ubicacion) : false;
 
     return (
         <View style={styles.container}>
@@ -144,11 +224,33 @@ export default function RutasMapaScreen() {
                     </View>
                     <View style={styles.headerActions}>
                         <TouchableOpacity
-                            style={styles.iconBtn}
-                            onPress={() => setMostrarFiltros(true)}
+                            style={[
+                                styles.iconBtn,
+                                !!necesidad && styles.iconBtnActivo,
+                            ]}
+                            onPress={() => abrirFiltro()}
+                            accessibilityLabel="Filtrar por material y cantidad"
                         >
                             <Filter size={18} color="#fff" />
                         </TouchableOpacity>
+                        {esVendedor && (
+                            <TouchableOpacity
+                                style={styles.iconBtn}
+                                onPress={() =>
+                                    router.push("/rutas/solicitudes" as never)
+                                }
+                                accessibilityLabel="Solicitudes de recolección"
+                            >
+                                <Inbox size={18} color="#fff" />
+                                {totalSolicitudes > 0 && (
+                                    <View style={styles.badge}>
+                                        <Text style={styles.badgeText}>
+                                            {totalSolicitudes}
+                                        </Text>
+                                    </View>
+                                )}
+                            </TouchableOpacity>
+                        )}
                         {esVendedor && (
                             <TouchableOpacity
                                 style={styles.iconBtn}
@@ -157,6 +259,17 @@ export default function RutasMapaScreen() {
                                 }
                             >
                                 <Plus size={18} color="#fff" />
+                            </TouchableOpacity>
+                        )}
+                        {!esVendedor && (
+                            <TouchableOpacity
+                                style={styles.iconBtn}
+                                onPress={() =>
+                                    router.push("/rutas/horarios" as never)
+                                }
+                                accessibilityLabel="Mis horarios"
+                            >
+                                <CalendarClock size={18} color="#fff" />
                             </TouchableOpacity>
                         )}
                         <TouchableOpacity
@@ -171,7 +284,31 @@ export default function RutasMapaScreen() {
                 </View>
             </SafeAreaView>
 
-            {limiteBloqueado && (
+            {necesidad && categoriaNecesidad && !esVendedor && (
+                <NecesidadBanner
+                    categoriaNombre={categoriaNecesidad.nombre}
+                    unidad={unidadNecesidad}
+                    necesaria={necesidad.cantidad}
+                    enCarrito={enCarritoNecesidad}
+                    onCambiar={() => abrirFiltro()}
+                />
+            )}
+
+            {tieneRutaActiva && (
+                <TouchableOpacity
+                    style={styles.rutaBanner}
+                    onPress={() => router.push("/rutas/ruta-activa" as never)}
+                    activeOpacity={0.85}
+                >
+                    <Navigation size={16} color="#003246" />
+                    <Text style={styles.rutaBannerText}>
+                        Tienes una ruta en curso
+                    </Text>
+                    <Text style={styles.rutaBannerLink}>Ver</Text>
+                </TouchableOpacity>
+            )}
+
+            {!esVendedor && limiteBloqueado && (
                 <LimitePlanBanner
                     tipo="puntos"
                     planNombre={plan.plan?.nombre ?? "Free"}
@@ -182,14 +319,24 @@ export default function RutasMapaScreen() {
             {ubicacion ? (
                 <Map
                     style={styles.mapa}
-                    mapStyle={OSM_STYLE}
+                    mapStyle={MAPA_STYLE_URL}
                     compass={false}
                     logo={false}
                     attribution={false}
                 >
                     <Camera
-                        zoom={13}
-                        center={[ubicacion.longitud, ubicacion.latitud]}
+                        zoom={
+                            ubicacionEnBolivia
+                                ? MAPA_ZOOM_CIUDAD
+                                : MAPA_ZOOM_PAIS
+                        }
+                        center={
+                            ubicacionEnBolivia
+                                ? [ubicacion.longitud, ubicacion.latitud]
+                                : BOLIVIA_CENTER
+                        }
+                        minZoom={MAPA_MIN_ZOOM}
+                        maxBounds={BOLIVIA_BOUNDS}
                     />
 
                     <Marker
@@ -204,14 +351,10 @@ export default function RutasMapaScreen() {
                             (i) => i.punto.id === punto.id,
                         );
                         const v = punto.profiles;
-                        const score = v
-                            ? scoreVisibilidad(
-                                  v.calificacion_vendedor,
-                                  v.total_rechazos,
-                              )
-                            : 3;
-                        const size = score >= 4 ? 44 : score >= 3 ? 36 : 28;
-                        const bgColor = enCarrito ? "#55d23c" : "#0078aa";
+                        const categoria = categoriaPrincipalPunto(
+                            punto,
+                            categoriaFiltro,
+                        );
                         return (
                             <Marker
                                 key={punto.id}
@@ -219,26 +362,13 @@ export default function RutasMapaScreen() {
                                 lngLat={[punto.longitud, punto.latitud]}
                                 onPress={() => setPuntoSeleccionado(punto)}
                             >
-                                <View
-                                    style={[
-                                        styles.marcador,
-                                        {
-                                            width: size,
-                                            height: size,
-                                            borderRadius: size / 2,
-                                            backgroundColor: bgColor,
-                                        },
-                                    ]}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.marcadorText,
-                                            { fontSize: size * 0.3 },
-                                        ]}
-                                    >
-                                        {score.toFixed(1)}
-                                    </Text>
-                                </View>
+                                <PuntoMarker
+                                    calificacion={v?.calificacion_vendedor ?? 3}
+                                    rechazos={v?.total_rechazos ?? 0}
+                                    enCarrito={enCarrito}
+                                    categoriaNombre={categoria.nombre}
+                                    otrasCategorias={categoria.otras}
+                                />
                             </Marker>
                         );
                     })}
@@ -260,10 +390,12 @@ export default function RutasMapaScreen() {
                     />
                     <View style={styles.panelContainer}>
                         <PuntoPanel
+                            // Remonta al cambiar de punto o de necesidad para recalcular la cantidad sugerida
+                            key={`${puntoSeleccionado.id}-${categoriaFiltro ?? "todos"}-${restanteNecesidad ?? "x"}`}
                             punto={puntoSeleccionado}
-                            enCarrito={carrito.items.some(
-                                (i) => i.punto.id === puntoSeleccionado.id,
-                            )}
+                            publicacion={publicacionPanel}
+                            cantidadEnCarrito={itemPanel?.cantidad ?? null}
+                            restante={restanteNecesidad}
                             onAgregar={(pub, cantidad) =>
                                 handleAgregarCarrito(
                                     puntoSeleccionado,
@@ -272,89 +404,46 @@ export default function RutasMapaScreen() {
                                 )
                             }
                             onRemover={() => {
-                                const pub =
-                                    puntoSeleccionado.publicaciones?.[0];
-                                if (pub) carrito.remover(pub.id);
+                                if (itemPanel)
+                                    carrito.remover(itemPanel.publicacion.id);
                                 setPuntoSeleccionado(null);
                             }}
+                            onDefinirNecesidad={() =>
+                                abrirFiltro(publicacionPanel?.categoria_id)
+                            }
                             limitePlan={
                                 !plan.puedeAgregarPunto(carrito.items.length)
                             }
+                            soloLectura={esVendedor}
                         />
                     </View>
                 </View>
             )}
 
-            <CarritoBadge
-                total={carrito.items.length}
-                maxPuntos={plan.maxPuntos}
-                onGenerar={handleGenerarRuta}
-                disabled={generarRuta.isPending || carrito.items.length === 0}
-            />
+            {!esVendedor && (
+                <CarritoBadge
+                    total={carrito.items.length}
+                    maxPuntos={plan.maxPuntos}
+                    onGenerar={handleGenerarRuta}
+                    disabled={
+                        generarRuta.isPending || carrito.items.length === 0
+                    }
+                />
+            )}
 
-            <Modal
+            <FiltroMaterialModal
                 visible={mostrarFiltros}
-                transparent
-                animationType="slide"
-                onRequestClose={() => setMostrarFiltros(false)}
-            >
-                <Pressable
-                    style={styles.modalOverlay}
-                    onPress={() => setMostrarFiltros(false)}
-                >
-                    <View style={styles.modalSheet}>
-                        <Text style={styles.modalTitle}>
-                            Filtrar por categoría
-                        </Text>
-                        <ScrollView>
-                            <TouchableOpacity
-                                style={[
-                                    styles.filtroChip,
-                                    !categoriaFiltro && styles.filtroChipActivo,
-                                ]}
-                                onPress={() => {
-                                    setCategoriaFiltro(undefined);
-                                    setMostrarFiltros(false);
-                                }}
-                            >
-                                <Text
-                                    style={[
-                                        styles.filtroText,
-                                        !categoriaFiltro &&
-                                            styles.filtroTextActivo,
-                                    ]}
-                                >
-                                    Todos los materiales
-                                </Text>
-                            </TouchableOpacity>
-                            {categorias?.map((cat) => (
-                                <TouchableOpacity
-                                    key={cat.id}
-                                    style={[
-                                        styles.filtroChip,
-                                        categoriaFiltro === cat.id &&
-                                            styles.filtroChipActivo,
-                                    ]}
-                                    onPress={() => {
-                                        setCategoriaFiltro(cat.id);
-                                        setMostrarFiltros(false);
-                                    }}
-                                >
-                                    <Text
-                                        style={[
-                                            styles.filtroText,
-                                            categoriaFiltro === cat.id &&
-                                                styles.filtroTextActivo,
-                                        ]}
-                                    >
-                                        {cat.nombre}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </ScrollView>
-                    </View>
-                </Pressable>
-            </Modal>
+                categorias={categorias ?? []}
+                necesidadActual={necesidad}
+                categoriaSugerida={categoriaSugerida}
+                unidadDe={(id) => unidadDeCategoria(puntosData, id)}
+                onAplicar={aplicarNecesidad}
+                onQuitar={() => {
+                    setNecesidad(null);
+                    setMostrarFiltros(false);
+                }}
+                onClose={() => setMostrarFiltros(false)}
+            />
         </View>
     );
 }
@@ -380,6 +469,35 @@ const styles = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
     },
+    iconBtnActivo: { backgroundColor: "#55d23c" },
+    badge: {
+        position: "absolute",
+        top: -4,
+        right: -4,
+        minWidth: 18,
+        height: 18,
+        borderRadius: 9,
+        paddingHorizontal: 4,
+        backgroundColor: "#55d23c",
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    badgeText: { fontSize: 10, fontWeight: "800", color: "#003246" },
+    rutaBanner: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        backgroundColor: "#dcfce7",
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+    },
+    rutaBannerText: {
+        flex: 1,
+        fontSize: 13,
+        fontWeight: "600",
+        color: "#003246",
+    },
+    rutaBannerLink: { fontSize: 13, fontWeight: "800", color: "#0078aa" },
     mapa: { flex: 1 },
     mapaLoading: {
         flex: 1,
@@ -397,18 +515,6 @@ const styles = StyleSheet.create({
         borderWidth: 3,
         borderColor: "#fff",
     },
-    marcador: {
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 2,
-        borderColor: "#fff",
-        elevation: 4,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 4,
-    },
-    marcadorText: { color: "#fff", fontWeight: "800" },
     panelWrapper: { position: "absolute", bottom: 0, left: 0, right: 0 },
     panelOverlay: {
         position: "absolute",
@@ -418,33 +524,4 @@ const styles = StyleSheet.create({
         height: 300,
     },
     panelContainer: { paddingHorizontal: 16, paddingBottom: 32 },
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: "rgba(0,50,70,0.5)",
-        justifyContent: "flex-end",
-    },
-    modalSheet: {
-        backgroundColor: "#fff",
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        padding: 24,
-        maxHeight: "60%",
-    },
-    modalTitle: {
-        fontSize: 16,
-        fontWeight: "700",
-        color: "#003246",
-        marginBottom: 16,
-    },
-    filtroChip: {
-        paddingVertical: 14,
-        paddingHorizontal: 16,
-        borderRadius: 12,
-        borderWidth: 1.5,
-        borderColor: "#e2e8f0",
-        marginBottom: 8,
-    },
-    filtroChipActivo: { backgroundColor: "#003246", borderColor: "#003246" },
-    filtroText: { fontSize: 14, fontWeight: "600", color: "#475569" },
-    filtroTextActivo: { color: "#fff" },
 });

@@ -1,4 +1,4 @@
-import type { Publicacion, EstadoPublicacion } from '../types'
+import type { Publicacion } from '../types'
 
 /**
  * Estados reales del enum en la BD:
@@ -13,8 +13,10 @@ import type { Publicacion, EstadoPublicacion } from '../types'
  * - expirado: disponible Y fecha_cierre_subasta < NOW()
  */
 
+const DURACION_SUBASTA_MS = 10 * 60 * 1000
+
 export type EstadoSubastaCalculado =
-  | 'disponible' // Aún no ha comenzado la subasta o no tiene fecha de cierre
+  | 'disponible' // Pendiente: aún no llega su franja horaria (inicio = cierre - 10 min)
   | 'en_curso' // Subasta activa (antes del cierre)
   | 'finalizado' // Cierre explícito por el vendedor
   | 'expirado' // Fecha de cierre superada
@@ -43,12 +45,15 @@ export function calcularEstadoSubasta(
     return estado as EstadoSubastaCalculado
   }
 
-  // Calculamos si la subasta está en curso o expirada
-  const ahora = new Date()
-  const cierre = new Date(fecha_cierre_subasta)
-
-  if (estado === 'disponible') {
-    return ahora < cierre ? 'en_curso' : 'expirado'
+  // La subasta dura 10 min: inicio = cierre - 10 min.
+  // Antes del inicio queda pendiente ('disponible'), aunque la BD diga otra cosa.
+  if (estado === 'disponible' || estado === 'en_curso') {
+    const ahora = Date.now()
+    const cierre = new Date(fecha_cierre_subasta).getTime()
+    const inicio = cierre - DURACION_SUBASTA_MS
+    if (ahora < inicio) return 'disponible'
+    if (ahora < cierre) return 'en_curso'
+    return 'expirado'
   }
 
   // Para cualquier otro estado, lo devolvemos tal cual
@@ -82,8 +87,8 @@ export function obtenerMensajeEstado(
       }
     case 'disponible':
       return {
-        texto: 'Disponible',
-        color: '#55d23c',
+        texto: 'Pendiente de inicio',
+        color: '#0078aa',
       }
     case 'expirado':
       return {

@@ -4,7 +4,7 @@ import { useSubastas } from "@/modules/subastas/hooks/useSubastas";
 import { useSubastasActivas } from "@/modules/subastas/hooks/useSubastasActivas";
 import type { Publicacion } from "@/modules/subastas/types";
 import { router } from "expo-router";
-import { Gavel, Plus } from "lucide-react-native";
+import { Gavel, History, Plus } from "lucide-react-native";
 import { useState } from "react";
 import {
     ActivityIndicator,
@@ -42,16 +42,30 @@ export default function SubastasScreen() {
                         Productos próximos a vencer
                     </Text>
                 </View>
-                {esVendedor && (
+                <View style={styles.headerAcciones}>
                     <TouchableOpacity
-                        style={styles.crearBtn}
-                        onPress={() => router.push("/subastas/crear" as never)}
+                        style={styles.historialBtn}
+                        onPress={() =>
+                            router.push("/subastas/historial" as never)
+                        }
                         activeOpacity={0.8}
+                        accessibilityLabel="Ver historial de subastas"
                     >
-                        <Plus size={18} color="#fff" />
-                        <Text style={styles.crearBtnText}>Crear</Text>
+                        <History size={18} color="#fff" />
                     </TouchableOpacity>
-                )}
+                    {esVendedor && (
+                        <TouchableOpacity
+                            style={styles.crearBtn}
+                            onPress={() =>
+                                router.push("/subastas/crear" as never)
+                            }
+                            activeOpacity={0.8}
+                        >
+                            <Plus size={18} color="#fff" />
+                            <Text style={styles.crearBtnText}>Crear</Text>
+                        </TouchableOpacity>
+                    )}
+                </View>
             </View>
 
             {/* Filtro de categorías */}
@@ -153,6 +167,12 @@ const styles = StyleSheet.create({
     },
     headerTitle: { fontSize: 22, fontWeight: "800", color: "#fff" },
     headerSub: { fontSize: 12, color: "#94c9d8", marginTop: 2 },
+    headerAcciones: { flexDirection: "row", alignItems: "center", gap: 8 },
+    historialBtn: {
+        padding: 8,
+        borderRadius: 10,
+        backgroundColor: "rgba(255,255,255,0.12)",
+    },
     crearBtn: {
         flexDirection: "row",
         alignItems: "center",

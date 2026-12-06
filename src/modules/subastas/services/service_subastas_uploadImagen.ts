@@ -5,17 +5,19 @@ export async function service_subastas_uploadImagen(
   localUri: string,
   slot: 'producto' | 'vencimiento'
 ): Promise<string> {
-  const ext = localUri.split('.').pop() ?? 'jpg'
+  const ext = (localUri.split('.').pop() ?? 'jpg').toLowerCase()
   const timestamp = Date.now()
   const path = `subastas/${vendedorId}/${slot}_${timestamp}.${ext}`
 
+  // El Blob de React Native no implementa blob.arrayBuffer();
+  // Response.arrayBuffer() sí funciona (usa FileReader.readAsArrayBuffer).
   const response = await fetch(localUri)
-  const blob = await response.blob()
-  const arrayBuffer = await blob.arrayBuffer()
+  const arrayBuffer = await response.arrayBuffer()
 
+  const contentType = `image/${ext === 'jpg' ? 'jpeg' : ext}`
   const { error } = await supabase.storage
     .from('publicaciones-imagenes')
-    .upload(path, arrayBuffer, { upsert: false, contentType: `image/${ext}` })
+    .upload(path, arrayBuffer, { upsert: false, contentType })
 
   if (error) throw error
 

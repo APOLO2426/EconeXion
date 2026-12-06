@@ -15,7 +15,7 @@ const ESTADO_BADGE: Record<
     string,
     { label: string; color: string; bg: string }
 > = {
-    disponible: { label: "Programada", color: "#0078aa", bg: "#e0f2fe" },
+    disponible: { label: "Pendiente", color: "#0078aa", bg: "#e0f2fe" },
     en_curso: { label: "En curso", color: "#fff", bg: "#55d23c" },
     completado: { label: "Completada", color: "#fff", bg: "#003246" },
     expirado: { label: "Expirada", color: "#64748b", bg: "#f1f5f9" },
