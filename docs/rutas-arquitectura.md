@@ -34,10 +34,12 @@ El módulo de rutas opera en tres capas independientes que se componen en secuen
 ## Capa 1 — Mapa
 
 ### Tecnología
+
 - **MapLibre React Native** (`@maplibre/maplibre-react-native`) para renderizar el mapa y los marcadores.
 - **Supabase** para obtener los puntos de vendedores disponibles en tiempo real.
 
 ### Qué hace
+
 1. Al abrir el módulo, consulta `publicaciones` con `tipo_venta = 'ruta'` y `estado IN ('disponible', 'reservado_parcial')`, con join a `puntos_vendedor` para obtener coordenadas.
 2. Renderiza un marcador por cada `punto_vendedor`. El tamaño/color del marcador refleja el **score de visibilidad** del vendedor (`calificacion_vendedor - total_rechazos * 0.1`).
 3. La **dirección exacta** (`direccion_textual`) nunca se envía al cliente en esta capa. Solo se expone `zona_referencia` (descripción aproximada) y el alias del punto.
@@ -47,6 +49,7 @@ El módulo de rutas opera en tres capas independientes que se componen en secuen
 7. Un canal Supabase Realtime escucha cambios en `publicaciones.cantidad_disponible`. Si un punto del carrito se modifica, se alerta al comprador en tiempo real.
 
 ### Límites de plan
+
 Antes de agregar un punto al carrito se verifica `max_puntos_por_ruta` del plan activo del comprador. Si se alcanza el límite, el marcador no es seleccionable y se muestra el feedback de plan.
 
 ---
@@ -89,7 +92,7 @@ Salida:
 ```
 
 **Por qué Greedy y no TSP exacto:**
-El Problema del Viajante (TSP) es NP-hard. Para N paradas la solución exacta requiere O(N!) operaciones. Con el límite de planes (máx 10 puntos en plan_50, 3 en free) el espacio es manejable, pero el greedy nearest-neighbor produce soluciones que están típicamente a un 20-25% del óptimo con complejidad O(N²), suficiente para una app de rutas de reciclaje donde la precisión milimétrica no es crítica.
+El Problema del Viajante (TSP) es NP-hard. Para N paradas la solución exacta requiere O(N!) operaciones. Con el límite de planes (máx 15 puntos en plan_50, 9 en free) el espacio es manejable, pero el greedy nearest-neighbor produce soluciones que están típicamente a un 20-25% del óptimo con complejidad O(N²), suficiente para una app de rutas de reciclaje donde la precisión milimétrica no es crítica.
 
 ### Problema B — Ordenamiento de paradas del carrito manual
 
@@ -112,6 +115,7 @@ Salida: lista ordenada de puntos
 OSRM (Open Source Routing Machine) es un motor de enrutamiento sobre OpenStreetMap que expone una API HTTP REST gratuita. Para la hackathon se usa el servidor demo público.
 
 **Endpoint usado:**
+
 ```
 GET https://router.project-osrm.org/route/v1/driving/{coords}
     ?overview=full&geometries=polyline&steps=false
@@ -120,17 +124,21 @@ GET https://router.project-osrm.org/route/v1/driving/{coords}
 Donde `{coords}` es una cadena de coordenadas `lon,lat;lon,lat;...` que incluye origen + paradas en el orden greedy calculado.
 
 **Respuesta relevante:**
+
 ```json
 {
-  "routes": [{
-    "distance": 4523.4,        // metros totales
-    "duration": 892.1,         // segundos totales
-    "geometry": "encodedPolyline..."  // polyline codificada (formato Google)
-  }]
+    "routes": [
+        {
+            "distance": 4523.4, // metros totales
+            "duration": 892.1, // segundos totales
+            "geometry": "encodedPolyline..." // polyline codificada (formato Google)
+        }
+    ]
 }
 ```
 
 **Qué se guarda en DB:**
+
 - `rutas.polyline_codificada` ← `routes[0].geometry`
 - `rutas.distancia_total_km` ← `routes[0].distance / 1000`
 - `rutas.duracion_estimada_min` ← `Math.ceil(routes[0].duration / 60)`
@@ -167,6 +175,7 @@ Capa 3 — Coordinador
 ## Capa 3 — Coordinador
 
 ### Qué hace
+
 Gestiona la negociación de horarios entre el comprador y cada vendedor de la ruta, usando notificaciones push con opciones predefinidas (no es un chat libre).
 
 ### Flujo por parada
@@ -205,13 +214,13 @@ Después de la coordinación, las paradas se reordenan según el horario confirm
 // Paradas ordenadas por hora de inicio confirmada (más temprana primero)
 // Las canceladas se eliminan de la ruta
 paradas
-  .filter(p => p.reserva.estado === 'reservado')
-  .sort((a, b) => {
-    const horaA = extraerHoraInicio(a.reserva.franja_horaria_texto)
-    const horaB = extraerHoraInicio(b.reserva.franja_horaria_texto)
-    return horaA - horaB
-  })
-  .map((p, i) => ({ ...p, orden_visita: i + 1 }))
+    .filter((p) => p.reserva.estado === "reservado")
+    .sort((a, b) => {
+        const horaA = extraerHoraInicio(a.reserva.franja_horaria_texto);
+        const horaB = extraerHoraInicio(b.reserva.franja_horaria_texto);
+        return horaA - horaB;
+    })
+    .map((p, i) => ({ ...p, orden_visita: i + 1 }));
 ```
 
 Si dos paradas tienen el mismo horario, se mantiene el orden greedy original entre ellas.
@@ -220,20 +229,26 @@ Si dos paradas tienen el mismo horario, se mantiene el orden greedy original ent
 
 Durante la ejecución de la ruta, `expo-location` consulta la ubicación cada 5 minutos. Al detectar que el comprador está a ≤200 metros de la siguiente parada:
 
-1. Se envía una notificación push al vendedor: *"El comprador está cerca, prepara el material"*.
+1. Se envía una notificación push al vendedor: _"El comprador está cerca, prepara el material"_.
 2. La app del comprador resalta visualmente esa parada en el mapa.
 3. El umbral de 200m se calcula con la fórmula de Haversine (distancia en superficie esférica).
 
 ```typescript
-function haversineMetros(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371000 // radio tierra en metros
-  const dLat = (lat2 - lat1) * Math.PI / 180
-  const dLon = (lon2 - lon1) * Math.PI / 180
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-    Math.sin(dLon / 2) ** 2
-  return R * 2 * Math.asin(Math.sqrt(a))
+function haversineMetros(
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number,
+): number {
+    const R = 6371000; // radio tierra en metros
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((lat1 * Math.PI) / 180) *
+            Math.cos((lat2 * Math.PI) / 180) *
+            Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.asin(Math.sqrt(a));
 }
 ```
 
@@ -241,14 +256,14 @@ function haversineMetros(lat1: number, lon1: number, lat2: number, lon2: number)
 
 ## Consideraciones de rendimiento
 
-| Aspecto | Decisión | Razón |
-|---|---|---|
-| Carrito en Zustand (no DB) | Estado local hasta "Generar ruta" | Evita escrituras parciales y race conditions durante la selección |
-| Transacción atómica en Supabase | Una sola operación crea ruta + reservas + paradas | Previene sobreventa si dos compradores reservan el mismo punto simultáneamente |
-| Greedy O(N²) en cliente | Cálculo local sin servidor | N ≤ 10 (límite del plan más alto), la operación tarda <1ms |
-| OSRM llamado una sola vez | Se calcula con el orden greedy definitivo | Minimiza llamadas externas; la polyline se guarda en DB para no recalcular |
-| Realtime solo en cantidad_disponible | Suscripción a un canal específico | Evitar suscripciones amplias que consuman créditos de Supabase Realtime |
-| GPS cada 5 min (no continuo) | `expo-location` con intervalo | Equilibrio entre precisión y consumo de batería |
+| Aspecto                              | Decisión                                          | Razón                                                                          |
+| ------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Carrito en Zustand (no DB)           | Estado local hasta "Generar ruta"                 | Evita escrituras parciales y race conditions durante la selección              |
+| Transacción atómica en Supabase      | Una sola operación crea ruta + reservas + paradas | Previene sobreventa si dos compradores reservan el mismo punto simultáneamente |
+| Greedy O(N²) en cliente              | Cálculo local sin servidor                        | N ≤ 10 (límite del plan más alto), la operación tarda <1ms                     |
+| OSRM llamado una sola vez            | Se calcula con el orden greedy definitivo         | Minimiza llamadas externas; la polyline se guarda en DB para no recalcular     |
+| Realtime solo en cantidad_disponible | Suscripción a un canal específico                 | Evitar suscripciones amplias que consuman créditos de Supabase Realtime        |
+| GPS cada 5 min (no continuo)         | `expo-location` con intervalo                     | Equilibrio entre precisión y consumo de batería                                |
 
 ---
 
@@ -259,24 +274,24 @@ El servicio demo de OSRM es suficiente para la hackathon pero tiene limitaciones
 ```typescript
 // Interfaz del servicio — no cambia
 interface RutaCalculada {
-  polyline: string
-  distancia_km: number
-  duracion_min: number
+    polyline: string;
+    distancia_km: number;
+    duracion_min: number;
 }
 
 // Implementación actual: OSRM demo
 // Para producción: cambiar la URL base y el parser de respuesta
 export async function service_rutas_calcularPolyline(
-  origen: Coordenada,
-  paradas: Coordenada[]
-): Promise<RutaCalculada>
+    origen: Coordenada,
+    paradas: Coordenada[],
+): Promise<RutaCalculada>;
 ```
 
 Alternativas evaluadas para producción:
 
-| API | Ventaja | Costo |
-|---|---|---|
-| OSRM self-hosted | Control total, sin rate limit | Infraestructura propia |
-| Mapbox Directions | SLA, alta precisión | Freemium (100k req/mes gratis) |
-| Google Maps Directions | Más preciso en Bolivia | $5 por 1000 req después del free tier |
-| OpenRouteService | Open source, gratuito | Rate limit 500 req/día en plan free |
+| API                    | Ventaja                       | Costo                                 |
+| ---------------------- | ----------------------------- | ------------------------------------- |
+| OSRM self-hosted       | Control total, sin rate limit | Infraestructura propia                |
+| Mapbox Directions      | SLA, alta precisión           | Freemium (100k req/mes gratis)        |
+| Google Maps Directions | Más preciso en Bolivia        | $5 por 1000 req después del free tier |
+| OpenRouteService       | Open source, gratuito         | Rate limit 500 req/día en plan free   |

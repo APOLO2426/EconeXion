@@ -339,6 +339,11 @@ autenticacion/           → Stack auth (login, register, verify-email)
 - `ruta-activa.tsx`: antes de iniciar → mini mapa 200 px + lista; con la ruta iniciada → mapa a pantalla completa, header flotante con progreso de entregas y panel inferior plegable (siguiente parada / todas)
 - `calcularBounds(coords)` en `utils/mapa.config.ts`
 - La barra de tabs sigue visible en ruta-activa (no se ocultó)
+  **Almacenamiento seguro y EAS Build:**
+- `utils/secureStorage.ts` es el único adaptador de almacenamiento: SecureStore en móvil, `localStorage` en web y no-op si no hay `window` (Node)
+- Motivo: con `web.output: "server"` (app.json), `expo export:embed` evalúa el código en Node para generar `_expo/routes.json`; el cliente de Supabase leía la sesión al crearse y fallaba con `ReferenceError: localStorage is not defined` (exit code 7 en EAS)
+- Lo usan `utils/supabase.ts` (auth storage), `auth.store.ts` y `chatLeidos.store.ts`. No volver a llamar `localStorage` directamente
+- Verificado en local: `bunx expo export:embed --eager --platform android --dev false --bundle-output <tmp>/index.android.bundle --assets-dest <tmp>/assets` → exit 0
   **Panel del punto vs. barra "Generar ruta":** con el carrito no vacío, `panelContainer` sube `ALTO_CARRITO_BADGE + 12` (constante exportada en `CarritoBadge.tsx`) para no quedar tapado. Si la necesidad ya está cubierta, `PuntoPanel` muestra "Necesito más · cambiar cantidad" (abre el filtro) en vez de un aviso gris
   **Filtro obligatorio material + cantidad (RF-05):**
 - Estado `necesidad: { categoria_id, cantidad } | null` en `rutas/index.tsx` (reemplaza `categoriaFiltro` suelto). Schema zod `necesidadMaterialSchema`
@@ -358,7 +363,7 @@ autenticacion/           → Stack auth (login, register, verify-email)
   **Filtro de tipo de venta en el mapa:**
 - `service_rutas_getPuntosVendedor` filtra `.eq('publicaciones.tipo_venta', 'ruta')`: el mapa de rutas solo muestra residuos (Aceite, Aluminio, Cartón, Plástico, Vidrio). Antes mostraba también publicaciones de subasta (Alimentos, Muebles)
   **Pantalla de planes del comprador (solo lectura):**
-- Migración `planes_renombrar_gratis_pro_plus`: nombres Gratis / Pro / Plus (códigos `free` / `plan_50` / `plan_90` sin cambios). Pro = 5 puntos por ruta, rutas ilimitadas, todos los materiales (se borraron sus filas de `plan_categorias_permitidas`). `LimitePlanBanner` detecta el plan gratis por `planCodigo`, no por nombre
+- Migración `planes_renombrar_gratis_pro_plus`: nombres Gratis / Pro / Plus (códigos `free` / `plan_50` / `plan_90` sin cambios). Pro = 15 puntos por ruta (Gratis = 9; triplicados en migración `planes_triplicar_puntos_por_ruta`; fallback sin suscripción en `useSuscripcionPlan` = 9), rutas ilimitadas, todos los materiales (se borraron sus filas de `plan_categorias_permitidas`). `LimitePlanBanner` detecta el plan gratis por `planCodigo`, no por nombre
 - `rutas/planes.tsx`: lista los planes activos de `planes_suscripcion` (Gratis / Pro / Plus) con precio, puntos por ruta, rutas por semana y materiales; marca "Tu plan" (sin suscripción activa = Free) con uso semanal y fecha de vencimiento
 - Schema zod `planSuscripcionSchema` (types), `service_rutas_getPlanes` (embed `plan_categorias_permitidas(categorias)`, valida con zod), hook `usePlanes`, `_components/PlanCard`, `utils/planes.utils.ts`
 - Acceso: botón `Crown` en el header del mapa (solo comprador), "Mejorar" de `LimitePlanBanner` y opción "Ver planes" de la alerta de límite de rutas

@@ -19,8 +19,8 @@ Módulo que permite a vendedores publicar materiales reciclables disponibles par
 
 | Plan   | Precio    | Puntos por ruta | Rutas por semana | Categorías |
 | ------ | --------- | --------------- | ---------------- | ---------- |
-| Gratis | 0 Bs      | 3               | 2                | Todas      |
-| Pro    | 50 Bs/mes | 5               | Ilimitadas       | Todas      |
+| Gratis | 0 Bs      | 9               | 2                | Todas      |
+| Pro    | 50 Bs/mes | 15              | Ilimitadas       | Todas      |
 | Plus   | 90 Bs/mes | Ilimitados      | Ilimitadas       | Todas      |
 
 Cuando el comprador alcanza el límite de puntos de su plan:

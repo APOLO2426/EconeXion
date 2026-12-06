@@ -1,35 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
-import * as SecureStore from 'expo-secure-store'
-import { Platform } from 'react-native'
+import { secureStorage } from './secureStorage'
 
-// En web SecureStore no está disponible, usar localStorage
-const ExpoSecureStoreAdapter = {
-  getItem: (key: string) => {
-    if (Platform.OS === 'web') return localStorage.getItem(key)
-    return SecureStore.getItemAsync(key)
-  },
-  setItem: (key: string, value: string) => {
-    if (Platform.OS === 'web') {
-      localStorage.setItem(key, value)
-      return
-    }
-    return SecureStore.setItemAsync(key, value)
-  },
-  removeItem: (key: string) => {
-    if (Platform.OS === 'web') {
-      localStorage.removeItem(key)
-      return
-    }
-    return SecureStore.deleteItemAsync(key)
-  },
-}
-
+// SecureStore en móvil, localStorage en web y no-op al exportar en Node (EAS Build)
 export const supabase = createClient(
   process.env.EXPO_PUBLIC_SUPABASE_URL!,
   process.env.EXPO_PUBLIC_SUPABASE_KEY!,
   {
     auth: {
-      storage: ExpoSecureStoreAdapter,
+      storage: secureStorage,
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
